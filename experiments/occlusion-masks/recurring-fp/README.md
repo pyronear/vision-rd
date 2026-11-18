@@ -93,6 +93,30 @@ further along the horizon (gap up to 0.034 for 75% of boxes, 0.082 for 90%).
 Here the cap removes most of the gain: this plant's plumes are often taller than
 twice its zone, so a cap tied to the zone height treats them as possible fires.
 
+### Segmentation link to the source (laluque, pose 225)
+
+`segment_origin.py` asks SAM 2.1 base+, zero-shot, whether smoke links a
+detection to the plant, on one frame per sequence. Each prompt is tested towards
+the source and towards a mirrored point on the other side of the box, as a
+control.
+
+```bash
+uv run --with ultralytics segment_origin.py --dataset laluque --pose 225
+```
+
+On the 122 frames whose box sits beside the source, level with it:
+
+| Prompt | Reaches the source | Reaches the mirrored point |
+|---|---|---|
+| Detection box | 28 (23%) | not tested |
+| Box stretched to the point | 122 (100%) | 116 (95%) |
+| Single point in the box | 90 (74%) | 88 (72%) |
+
+The model fills the box it is given and, from a single point, returns the sky
+(median mask: 58% of the crop). It answers the same towards the control, so it
+carries no evidence of a link. A box-only prompt stays inside the box and adds
+nothing to the box geometry.
+
 ## Limits
 
 - The two results pull in opposite directions. A source with large plumes
