@@ -7,19 +7,25 @@ decide that a detection comes from a known emitter (factory, chimney). Today
 pyro-engine drops a detection when its IoU with a mask box exceeds 0.1, which
 fails when the plume changes size or direction.
 
-This is a case study on one camera pose, not a benchmark: laluque-02, pose 225
-(azimuth 63°), 23 May to 17 November 2026.
+Two datasets, 23 May to 18 November 2026:
+
+- `laluque`: 2 cameras, 1537 sequences, 28 labelled (1 fire). Used as a case
+  study on pose 225, where a plant on the horizon alerts through the masks.
+- `sis-67`: 13 cameras, 5390 sequences, 878 labelled (140 fires), 71 masks on
+  28 poses. Used to count real fires removed.
 
 ## Approach
 
 `download_sequences.py` pulls the sequences, detection boxes and current masks
-of the Laluque cameras from the alert API into `data/sequences.json`, and ranks
-the places of the image that alert on many different days. `--images POSE_ID`
-adds one frame per sequence.
+of the cameras a login can see into `data/<dataset>/sequences.json`, and ranks
+the places of the image that alert on many different days. `--camera` keeps the
+cameras whose name contains a string; `--images POSE_ID` and `--images-of
+SEQUENCE_ID ...` add one frame per sequence. A download that stops (an API token
+lasts one hour) resumes when the same command is run again.
 
-`compare_rules.py` applies each rule to every box of the pose, with one hand-set
-source zone per emitter (`ZONES`): a small box where the smoke leaves the
-horizon.
+`compare_rules.py` applies each rule to every box, against zones that are either
+set by hand (`ZONES`, one small box where each emitter's smoke leaves the
+horizon) or the current API masks (`--masks-as-zones`).
 
 | Rule | A box is masked when |
 |---|---|
@@ -27,58 +33,75 @@ horizon.
 | inter / box > 0.5 | more than half of it lies in the zone |
 | bottom-centre | the middle of its bottom edge lies in the zone |
 | base band | the zone touches its bottom quarter, over its whole width |
-| base band, sticky | same, and the rest of the sequence once one box is masked |
+| base band, capped | same, and the box is at most twice as tall as the zone |
+
+The tolerance around a zone is a pair (x, y).
 
 ```bash
-uv run download_sequences.py
-uv run download_sequences.py --images 225
+uv run download_sequences.py --camera laluque
+uv run download_sequences.py --dataset sis-67
 uv run compare_rules.py --fires /path/to/annotation_export.json
+uv run compare_rules.py --dataset sis-67 --masks-as-zones
 ```
 
 ## Results
 
-Pose 225 has 237 sequences and 6900 boxes. Two emitters sit on the horizon: a
-plant at x ≈ 0.50 and a second one at x ≈ 0.08. On the plant, narrow boxes stay
-at x 0.49–0.50 while wide boxes keep one edge there and stretch the other way
-with the wind.
+Counts are sequences that lose at least half of their boxes.
 
-The box often frames the continuation of the plume and not its start: of the
-4001 boxes near the plant, 53% overlap the zone horizontally, and the others sit
-further along the horizon (gap up to 0.034 for 75% of boxes, 0.082 for 90%). So
-the tolerance around a zone is split: wide in x, tight in y.
+### sis-67, current masks as zones
 
-Share of the pose removed, with the tolerance as (x, y):
+3640 sequences on the 28 poses that have masks: 100 fires, 244 other smoke,
+271 other, 3025 unlabelled.
 
-| Rule | Tolerance | Boxes | Sequences half removed | Fires touched |
-|---|---|---|---|---|
-| Current masks, IoU > 0.1 | none | 1.6% | 1 | 0.5% |
-| IoU > 0.1 | none | 20.0% | 46 | 0.6% |
-| inter / box > 0.5 | 0.06, 0.005 | 26.8% | 57 | 0.9% |
-| bottom-centre | 0.02, 0.02 | 25.3% | 54 | 0.5% |
-| bottom-centre | 0.06, 0.005 | 55.4% | 128 | 0.5% |
-| base band | 0.02, 0.02 | 48.8% | 102 | 1.3% |
-| base band | 0.02, 0.005 | 48.8% | 102 | 0.6% |
-| base band | 0.06, 0.005 | 61.4% | 137 | 1.0% |
-| base band, sticky | 0.06, 0.005 | 67.9% | 145 | 1.0% |
+| Rule | Tolerance | Fires | Other smoke | Other | Unlabelled |
+|---|---|---|---|---|---|
+| IoU > 0.1 | none | 3 | 19 | 17 | 104 |
+| bottom-centre | none | 4 | 22 | 16 | 148 |
+| base band | none | 9 | 40 | 35 | 236 |
+| base band, capped | none | 5 | 33 | 27 | 198 |
+| base band | 0.02, 0.005 | 13 | 55 | 59 | 364 |
+| base band, capped | 0.02, 0.005 | 9 | 47 | 46 | 301 |
+| base band | 0.06, 0.005 | 19 | 70 | 79 | 460 |
 
-The y tolerance is what touches fires; the x tolerance is what reaches the
-plumes. With a wide x tolerance the bottom-centre rule comes close to the base
-band rule and touches half as many fires.
+The base band rule removes about twice as many false positives as IoU, and
+three times as many labelled fires. IoU lets a tall column through because its
+overlap with a small mask is low; a rule that only looks at the base loses that.
+The height cap gives it back: of six sequences read as real smoke on their
+frames (44869, 59018, 69017, 57959, 58074, 58156), base band removes 2 without
+tolerance and the capped rule none.
 
-"Fires touched" slides each zone along the image width and applies the rule to
-146 real fires from another organisation's cameras. It measures how much of the
-image a rule blinds, not the risk on this pose.
+A wide x tolerance is not safe: at 0.06 it removes smoke 0.05 away from a mask
+on two consecutive days (57959, 58074, 58156).
+
+### laluque, pose 225, hand-set zones
+
+237 sequences and 6900 boxes. Two emitters sit on the horizon: a plant at
+x ≈ 0.50 and a second one at x ≈ 0.08. Of the 4001 boxes near the plant, 53%
+overlap its zone horizontally; the others frame the continuation of the plume
+further along the horizon (gap up to 0.034 for 75% of boxes, 0.082 for 90%).
+
+| Rule | Tolerance | Boxes | Sequences |
+|---|---|---|---|
+| Current masks, IoU > 0.1 | none | 1.6% | 1 |
+| IoU > 0.1 | none | 20.0% | 46 |
+| bottom-centre | 0.02, 0.005 | 25.3% | 54 |
+| base band | none | 36.8% | 75 |
+| base band | 0.02, 0.005 | 48.8% | 102 |
+| base band, capped | 0.02, 0.005 | 25.2% | 50 |
+| base band | 0.06, 0.005 | 61.4% | 137 |
+
+Here the cap removes most of the gain: this plant's plumes are often taller than
+twice its zone, so a cap tied to the zone height treats them as possible fires.
 
 ## Limits
 
-- Only 28 of the 1537 Laluque sequences are labelled, so "false positive" rests
-  on recurrence and on looking at the frames, not on labels.
+- The two results pull in opposite directions. A source with large plumes
+  cannot be told from a large fire at the same place by box geometry alone.
+- The cap is tied to the zone height. It should follow the usual plume size of
+  each source, which is not measured yet.
+- On sis-67 the zones are the current masks, drawn around past detections, not
+  source zones. On laluque the zones were placed from box statistics.
+- "Real smoke" on the six sis-67 sequences is a reading of one frame each.
+- Laluque has almost no labels: "false positive" there rests on recurrence and
+  on looking at the frames.
 - The API only holds detections that already passed the current masks.
-- A wide x tolerance masks every detection whose base is on the horizon within
-  that distance of an emitter, including a real fire that starts there.
-- Sequence 45149 (1 June 2026, two hours, confidence 0.82) is a dark column
-  about 0.03 to the right of the plant zone. Five other days show smoke at the
-  same place, so it is read as the plant, with a box that misses the start of
-  the plume. Base band masks 0 of its 56 boxes without tolerance and all 56 with
-  (0.06, 0.005). No label confirms it.
-- The zones were placed from box statistics, not drawn on a reference image.

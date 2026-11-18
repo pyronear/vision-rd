@@ -1,12 +1,15 @@
 """Download sequences of some cameras from the Pyronear alert API and keep the
 ones that look like a recurring false positive (same place, several days).
 
-    uv run download_sequences.py               # asks for the API login and password
-    uv run download_sequences.py --images 225  # one frame per kept sequence of a pose
+    uv run download_sequences.py --dataset sdis-40   # every camera the login sees
+    uv run download_sequences.py --camera laluque    # only cameras named *laluque*
+    uv run download_sequences.py --camera laluque --images 225  # frames of a pose
+    uv run download_sequences.py --dataset sis-67 --images-of 44869 69017
 
 Credentials come from PYRO_API_LOGIN / PYRO_API_PASSWORD or an interactive prompt.
-The raw download is cached in data/sequences.json: delete it to download again,
-keep it to replay the filter with other thresholds.
+Each dataset has its folder under data/. The download is saved as it goes and
+an API token lasts one hour: when it stops, run the same command again to
+resume. Delete data/<dataset>/sequences.json to start over.
 """
 
 import argparse
@@ -54,8 +57,7 @@ def login():
     ]
 
 
-def download(camera_filter, days):
-    token = login()
+def list_sequences(token, camera_filter, days):
     cameras = [
         c for c in call("/cameras/", token) if camera_filter in c["name"].lower()
     ]
@@ -79,21 +81,43 @@ def download(camera_filter, days):
                 sequences.append(seq)
         print(f"\r{day}: {len(sequences)} sequences", end="", flush=True)
     print()
-
-    for i, seq in enumerate(sequences, 1):
-        # Presigned image URLs expire: keep bucket_key, drop the URLs.
-        seq["detections"] = [
-            {
-                "id": d["id"],
-                "recorded_at": d["recorded_at"],
-                "bucket_key": d["bucket_key"],
-                "boxes": [list(b[:4]) for b in ast.literal_eval(d["bbox"])],
-            }
-            for d in pages(f"/sequences/{seq['id']}/detections", token, 500, desc=False)
-        ]
-        print(f"\rdetections: {i}/{len(sequences)}", end="", flush=True)
-    print()
     return {"cameras": cameras, "masks": masks, "sequences": sequences}
+
+
+def download(raw, camera_filter, days):
+    """Fill `raw` with the sequences and their boxes, resuming a partial file."""
+    token = login()
+    if raw.exists():
+        data = json.loads(raw.read_text())
+    else:
+        data = list_sequences(token, camera_filter, days)
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        raw.write_text(json.dumps(data))
+
+    todo = [s for s in data["sequences"] if "detections" not in s]
+    done = len(data["sequences"]) - len(todo)
+    try:
+        for i, seq in enumerate(todo, 1):
+            # Presigned image URLs expire: keep bucket_key, drop the URLs.
+            path = f"/sequences/{seq['id']}/detections"
+            seq["detections"] = [
+                {
+                    "id": d["id"],
+                    "recorded_at": d["recorded_at"],
+                    "bucket_key": d["bucket_key"],
+                    "boxes": [list(b[:4]) for b in ast.literal_eval(d["bbox"])],
+                }
+                for d in pages(path, token, 500, desc=False)
+            ]
+            if i % 200 == 0:
+                raw.write_text(json.dumps(data))
+            total = len(data["sequences"])
+            print(f"\rdetections: {done + i}/{total}", end="", flush=True)
+    except OSError as error:  # network errors, and HTTP 401 once the token expires
+        print(f"\nStopped: {error}. Run the same command again to resume.")
+    print()
+    raw.write_text(json.dumps(data))
+    return data
 
 
 def real_boxes(detection):
@@ -123,26 +147,27 @@ def recurring(sequences, iou_thr, margin, min_days):
     median box cover at least `min_days` different days (its own included).
     Returns {sequence id: place}, the place being the pose and the grid cell of
     the bottom-centre of the box."""
-    items = []
+    by_pose = {}
     for seq in sequences:
         box = seq_box(seq)
         if box is not None and seq.get("is_wildfire") != "wildfire_smoke":
             wide = [box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin]
-            items.append((seq, box, wide))
+            by_pose.setdefault(seq["pose_id"], []).append((seq, box, wide))
 
     kept = {}
-    # ponytail: O(n²) pairs, fine for a few thousand sequences. Direct neighbours
-    # only: chaining overlaps merged a whole pose into a single group.
-    for seq, box, wide in items:
-        days = {
-            other["started_at"][:10]
-            for other, _, other_wide in items
-            if other["pose_id"] == seq["pose_id"] and iou(wide, other_wide) >= iou_thr
-        }
-        if len(days) >= min_days:
-            x = round((box[0] + box[2]) / 2 / CELL) * CELL
-            y = round(box[3] / CELL) * CELL
-            kept[seq["id"]] = f"{seq['pose_id']}:{x:.3f}:{y:.3f}"
+    # ponytail: O(n²) pairs per pose, fine for a few thousand sequences a pose.
+    # Direct neighbours only: chaining overlaps merged a whole pose into one group.
+    for items in by_pose.values():
+        for seq, box, wide in items:
+            days = {
+                other["started_at"][:10]
+                for other, _, other_wide in items
+                if iou(wide, other_wide) >= iou_thr
+            }
+            if len(days) >= min_days:
+                x = round((box[0] + box[2]) / 2 / CELL) * CELL
+                y = round(box[3] / CELL) * CELL
+                kept[seq["id"]] = f"{seq['pose_id']}:{x:.3f}:{y:.3f}"
     return kept
 
 
@@ -163,47 +188,53 @@ def report(sequences, places):
         )
 
 
-def download_images(sequences, places, pose_id):
-    """One frame per kept sequence of the pose: the middle one that has a box."""
+def download_images(folder, todo):
+    """One frame per sequence: the middle one that has a box."""
     token = login()
-    folder = DATA / "images" / f"pose_{pose_id}"
-    folder.mkdir(parents=True, exist_ok=True)
-    todo = [s for s in sequences if s["pose_id"] == pose_id and s["id"] in places]
     for i, seq in enumerate(todo, 1):
         frames = [d for d in seq["detections"] if real_boxes(d)]
         frame = frames[len(frames) // 2]
-        target = folder / f"{seq['started_at'][:10]}_{seq['id']}_{frame['id']}.jpg"
+        pose = folder / "images" / f"pose_{seq['pose_id']}"
+        pose.mkdir(parents=True, exist_ok=True)
+        target = pose / f"{seq['started_at'][:10]}_{seq['id']}_{frame['id']}.jpg"
         if not target.exists():
             url = call(f"/detections/{frame['id']}/url", token)["url"]
             urllib.request.urlretrieve(url, target)
         print(f"\rimages: {i}/{len(todo)}", end="", flush=True)
-    print(f"\n-> {folder}")
+    print(f"\n-> {folder / 'images'}")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Recurring false positive candidates")
-    parser.add_argument("--camera", default="laluque", help="camera name contains")
+    parser.add_argument("--camera", default="", help="camera name contains")
+    parser.add_argument("--dataset", help="folder under data/, default: --camera")
     parser.add_argument("--days", type=int, default=180, help="days back from today")
     parser.add_argument("--iou", type=float, default=0.05)
     parser.add_argument("--margin", type=float, default=0.02, help="box dilation")
     parser.add_argument("--min-days", type=int, default=5)
     parser.add_argument("--images", type=int, metavar="POSE_ID")
+    parser.add_argument("--images-of", type=int, nargs="+", metavar="SEQUENCE_ID")
     args = parser.parse_args()
-    raw = DATA / "sequences.json"
-    if raw.exists():
-        print(f"Using cached {raw}")
-        data = json.loads(raw.read_text())
-    else:
-        data = download(args.camera.lower(), args.days)
-        DATA.mkdir(exist_ok=True)
-        raw.write_text(json.dumps(data))
+    folder = DATA / (args.dataset or args.camera or "all")
+    raw = folder / "sequences.json"
+    data = json.loads(raw.read_text()) if raw.exists() else None
+    if data is None or any("detections" not in s for s in data["sequences"]):
+        data = download(raw, args.camera.lower(), args.days)
 
-    sequences = data["sequences"]
+    sequences = [s for s in data["sequences"] if "detections" in s]
+    if len(sequences) < len(data["sequences"]):
+        print(f"Partial: {len(sequences)}/{len(data['sequences'])} sequences so far")
     places = recurring(sequences, args.iou, args.margin, args.min_days)
-    if args.images:
-        return download_images(sequences, places, args.images)
+    if args.images or args.images_of:
+        ids = set(args.images_of or [])
+        todo = [
+            s
+            for s in sequences
+            if s["id"] in ids or (s["pose_id"] == args.images and s["id"] in places)
+        ]
+        return download_images(folder, [s for s in todo if seq_box(s)])
     kept = [{**s, "place": places[s["id"]]} for s in sequences if s["id"] in places]
-    out = DATA / "recurring_candidates.json"
+    out = folder / "recurring_candidates.json"
     out.write_text(json.dumps(kept))
     print(f"{len(kept)}/{len(sequences)} sequences kept -> {out}")
     print(Counter(s["camera_name"] for s in kept))

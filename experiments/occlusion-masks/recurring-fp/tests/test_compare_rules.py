@@ -1,7 +1,8 @@
 from compare_rules import (
     base_band_rule,
     bottom_centre_rule,
-    caught,
+    capped_base_band_rule,
+    half_removed,
     ioa_rule,
     iou_rule,
 )
@@ -31,14 +32,16 @@ def test_other_rules_lose_the_wind_blown_plume():
     assert bottom_centre_rule(PUFF, SOURCE, NONE)
 
 
-def test_sticky_keeps_a_sequence_caught_once_it_touched_the_source():
-    tube = [DRIFTED, PUFF, DRIFTED]
-    assert caught(tube, [SOURCE], base_band_rule, NONE) == [False, True, False]
-    assert caught(tube, [SOURCE], base_band_rule, NONE, sticky=True) == [
-        False,
-        True,
-        True,
-    ]
+def test_cap_lets_a_tall_column_through_even_from_the_source():
+    column = [0.47, 0.40, 0.53, 0.61]  # seven times the height of the zone
+    assert base_band_rule(column, SOURCE, NONE)
+    assert not capped_base_band_rule(column, SOURCE, NONE)
+    assert capped_base_band_rule(PUFF, SOURCE, NONE)
+
+
+def test_half_removed_counts_boxes_of_the_sequence():
+    assert half_removed([PUFF, DRIFTED], [SOURCE], base_band_rule, NONE)
+    assert not half_removed([PUFF, DRIFTED, DRIFTED], [SOURCE], base_band_rule, NONE)
 
 
 def test_horizontal_tolerance_reaches_downwind_without_reaching_below():

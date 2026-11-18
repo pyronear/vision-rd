@@ -1,3 +1,6 @@
+import json
+
+import download_sequences
 from download_sequences import recurring
 
 
@@ -33,3 +36,28 @@ def test_recurring_keeps_only_places_seen_on_several_days():
     kept = recurring(chimney + others + chain, iou_thr=0.05, margin=0.02, min_days=3)
     assert set(kept) == {1, 2, 3, 11}, kept
     assert kept[1] == "1:0.525:0.600", kept[1]
+
+
+def test_download_resumes_a_partial_file_and_keeps_it_on_error(tmp_path, monkeypatch):
+    raw = tmp_path / "sequences.json"
+    partial = [{"id": 1, "detections": []}, {"id": 2}, {"id": 3}]
+    raw.write_text(json.dumps({"cameras": [], "masks": {}, "sequences": partial}))
+
+    def fake_pages(path, token, limit, **params):
+        if "/3/" in path:
+            raise OSError("HTTP 401")  # token expired
+        yield {
+            "id": 9,
+            "recorded_at": "2026-08-01T10:00:00",
+            "bucket_key": "key",
+            "bbox": "[(0.1, 0.1, 0.2, 0.2, 0.5)]",
+        }
+
+    monkeypatch.setattr(download_sequences, "login", lambda: "token")
+    monkeypatch.setattr(download_sequences, "pages", fake_pages)
+    download_sequences.download(raw, "", days=1)
+
+    saved = json.loads(raw.read_text())["sequences"]
+    assert saved[0]["detections"] == []
+    assert saved[1]["detections"][0]["boxes"] == [[0.1, 0.1, 0.2, 0.2]]
+    assert "detections" not in saved[2]
