@@ -2,6 +2,7 @@
 
     uv run compare_rules.py                    # laluque, hand-set zones of ZONES
     uv run compare_rules.py --dataset sis-67 --masks-as-zones
+    uv run compare_rules.py --dataset sis-67 --masks-as-zones --points
     uv run compare_rules.py --fires export.json
 
 A rule says whether a detection box belongs to a known emitter, given a zone and
@@ -9,7 +10,9 @@ a tolerance. The table counts, per label, the sequences that lose at least half
 of their boxes: `fire` must stay low, the other columns should go up.
 
 `--masks-as-zones` uses the current API masks of every pose as zones, to measure
-a change of rule alone. `--fires` takes an annotation export (`annotations
+a change of rule alone. `--points` shrinks each zone to the middle of its bottom
+edge, a source point: only the rules that accept a tolerance can then match.
+`--fires` takes an annotation export (`annotations
 .items[].annotation.sequences_bbox[]` with `smoke_type == "wildfire"`), for
 datasets without fire labels: each hand-set zone is slid along the image width
 and the rule is applied to those fires.
@@ -20,7 +23,7 @@ import ast
 import json
 from collections import Counter
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median, pstdev
 
 from download_sequences import DATA, real_boxes
 
@@ -39,6 +42,10 @@ HEIGHT_CAP = 2.0
 # (x, y) tolerance around a zone. A plume drifts along the horizon, so the box
 # often frames its continuation and not its start: x needs room, y does not.
 TOLERANCES = ((0.0, 0.0), (0.02, 0.005), (0.06, 0.005))
+# Images used to locate the origin of a sequence (one every 30 s). The plume
+# drifts along the horizon afterwards, and fewer than 3 boxes show no stable edge.
+FIRST = 4
+ORIGIN = f"origin, first {FIRST}"
 LABELS = {"wildfire_smoke": "fire", "other_smoke": "smoke", "other": "other"}
 GROUPS = ("fire", "smoke", "other", "none")
 
@@ -106,14 +113,40 @@ def half_removed(boxes, zones, rule, tol):
     return sum(flags) >= len(flags) / 2
 
 
+def origin(boxes):
+    """Where the smoke starts: a plume is anchored at its source, so the side
+    edge that moves least over the boxes, at the height of their base. Falls
+    back to the bottom-centre when neither edge moves half as much as the other."""
+    y = median(b[3] for b in boxes)
+    if len(boxes) >= 3:
+        left, right = pstdev(b[0] for b in boxes), pstdev(b[2] for b in boxes)
+        if left < 0.5 * right:
+            return median(b[0] for b in boxes), y
+        if right < 0.5 * left:
+            return median(b[2] for b in boxes), y
+    return median((b[0] + b[2]) / 2 for b in boxes), y
+
+
+def origin_rule(first, zones, tol):
+    """The origin of the first boxes lies in a zone: one answer per sequence."""
+    x, y = origin(first)
+    return any(bottom_centre_rule([x, y, x, y], zone, tol) for zone in zones)
+
+
 def fires_touched(fires, zones, rule, tol):
-    """Mean share of real fires touched when each zone is slid along x."""
+    """Mean share of real fires touched when each zone is slid along x.
+    Without a box rule, the origin rule is applied."""
     shares = []
     for zone in zones:
         for step in range(1, 20):
             dx = step * 0.05 - (zone[0] + zone[2]) / 2
             moved = [[zone[0] + dx, zone[1], zone[2] + dx, zone[3]]]
-            hit = sum(any(caught(f, moved, rule, tol)) for f in fires)
+            hit = sum(
+                any(caught(f, moved, rule, tol))
+                if rule
+                else origin_rule(f[:FIRST], moved, tol)
+                for f in fires
+            )
             shares.append(hit / len(fires))
     return mean(shares)
 
@@ -130,21 +163,32 @@ def load_fires(path):
 
 
 def compare(tubes, fires=(), fire_zones=()):
-    """`tubes` is a list of (group, boxes, zones), one per sequence."""
-    totals = Counter(group for group, _, _ in tubes)
-    n_boxes = sum(len(boxes) for _, boxes, _ in tubes)
+    """`tubes` is a list of (group, boxes, zones, boxes of the first images),
+    one per sequence."""
+    totals = Counter(group for group, *_ in tubes)
+    n_boxes = sum(len(boxes) for _, boxes, *_ in tubes)
     head = "".join(f"{g:>7}" for g in GROUPS) + ("   slid" if fires else "")
     total = "".join(f"{totals[g]:>7}" for g in GROUPS)
     for tol in TOLERANCES:
         print(f"\ntolerance x={tol[0]} y={tol[1]}")
         print(f"  {'rule':<20}{'boxes':>7}{head}\n  {'sequences':<20}{'':>7}{total}")
-        for name, rule in RULES.items():
-            flags = [(g, caught(boxes, zones, rule, tol)) for g, boxes, zones in tubes]
+        table = {
+            name: [(g, caught(boxes, zones, rule, tol)) for g, boxes, zones, _ in tubes]
+            for name, rule in RULES.items()
+        }
+        # The origin rule answers once for a sequence: all its boxes or none.
+        table[ORIGIN] = [
+            (g, [origin_rule(first, zones, tol)] * len(boxes))
+            for g, boxes, zones, first in tubes
+        ]
+        for name, flags in table.items():
             removed = Counter(g for g, f in flags if sum(f) >= len(f) / 2)
             boxes = sum(sum(f) for _, f in flags) / n_boxes
             row = "".join(f"{removed[g]:>7}" for g in GROUPS)
             slid = (
-                f"{fires_touched(fires, fire_zones, rule, tol):>7.1%}" if fires else ""
+                f"{fires_touched(fires, fire_zones, RULES.get(name), tol):>7.1%}"
+                if fires
+                else ""
             )
             print(f"  {name:<20}{boxes:>7.1%}{row}{slid}")
 
@@ -153,6 +197,7 @@ def main():
     parser = argparse.ArgumentParser(description="Compare masking rules")
     parser.add_argument("--dataset", default="laluque", help="folder under data/")
     parser.add_argument("--masks-as-zones", action="store_true")
+    parser.add_argument("--points", action="store_true", help="zones as points")
     parser.add_argument("--fires", help="annotation export with real wildfires")
     args = parser.parse_args()
 
@@ -165,15 +210,24 @@ def main():
         }
     else:
         zones = ZONES
+    if args.points:
+        zones = {
+            pose: [[(z[0] + z[2]) / 2, z[3]] * 2 for z in boxes]
+            for pose, boxes in zones.items()
+        }
 
     tubes = []
     for seq in data["sequences"]:
-        boxes = [b for d in seq.get("detections", []) for b in real_boxes(d)]
-        if boxes and seq["pose_id"] in zones:
+        frames = [real_boxes(d) for d in seq.get("detections", [])]
+        frames = [frame for frame in frames if frame]
+        if frames and seq["pose_id"] in zones:
             group = LABELS.get(seq["is_wildfire"], "none")
-            tubes.append((group, boxes, zones[seq["pose_id"]]))
+            boxes = [b for frame in frames for b in frame]
+            first = [b for frame in frames[:FIRST] for b in frame]
+            tubes.append((group, boxes, zones[seq["pose_id"]], first))
     poses = {s["pose_id"] for s in data["sequences"]} & set(zones)
     kind = "current masks" if args.masks_as_zones else "hand-set zones"
+    kind += " as points" if args.points else ""
     print(f"{args.dataset}, {kind}: {len(tubes)} sequences on {len(poses)} poses")
 
     fires = load_fires(args.fires) if args.fires and not args.masks_as_zones else []

@@ -25,7 +25,8 @@ lasts one hour) resumes when the same command is run again.
 
 `compare_rules.py` applies each rule to every box, against zones that are either
 set by hand (`ZONES`, one small box where each emitter's smoke leaves the
-horizon) or the current API masks (`--masks-as-zones`).
+horizon) or the current API masks (`--masks-as-zones`). `--points` shrinks each
+zone to the middle of its bottom edge, to test a source point with a tolerance.
 
 | Rule | A box is masked when |
 |---|---|
@@ -34,19 +35,30 @@ horizon) or the current API masks (`--masks-as-zones`).
 | bottom-centre | the middle of its bottom edge lies in the zone |
 | base band | the zone touches its bottom quarter, over its whole width |
 | base band, capped | same, and the box is at most twice as tall as the zone |
+| origin, first 4 | the origin of the sequence lies in the zone |
 
 The tolerance around a zone is a pair (x, y).
+
+The origin rule answers once per sequence, from its first 4 images (one every
+30 s). The origin is the side edge of the boxes that moves least, at the height
+of their base: a plume is anchored at its source. When neither edge moves half
+as much as the other, it is the bottom-centre. Four images are enough: on pose
+225, 70 of the 143 sequences near a source have their origin within 0.02 of it
+with 4 images, 68 with the whole sequence and 46 with 2 images (one-off
+measurement, not in the script). Later the plume drifts along the horizon.
 
 ```bash
 uv run download_sequences.py --camera laluque
 uv run download_sequences.py --dataset sis-67
 uv run compare_rules.py --fires /path/to/annotation_export.json
 uv run compare_rules.py --dataset sis-67 --masks-as-zones
+uv run compare_rules.py --dataset sis-67 --masks-as-zones --points
 ```
 
 ## Results
 
-Counts are sequences that lose at least half of their boxes.
+Counts are sequences that lose at least half of their boxes (all of them for
+the origin rule).
 
 ### sis-67, current masks as zones
 
@@ -59,8 +71,10 @@ Counts are sequences that lose at least half of their boxes.
 | bottom-centre | none | 4 | 22 | 16 | 148 |
 | base band | none | 9 | 40 | 35 | 236 |
 | base band, capped | none | 5 | 33 | 27 | 198 |
+| origin, first 4 | none | 5 | 25 | 18 | 156 |
 | base band | 0.02, 0.005 | 13 | 55 | 59 | 364 |
 | base band, capped | 0.02, 0.005 | 9 | 47 | 46 | 301 |
+| origin, first 4 | 0.02, 0.005 | 11 | 46 | 43 | 282 |
 | base band | 0.06, 0.005 | 19 | 70 | 79 | 460 |
 
 The base band rule removes about twice as many false positives as IoU, and
@@ -72,6 +86,25 @@ tolerance and the capped rule none.
 
 A wide x tolerance is not safe: at 0.06 it removes smoke 0.05 away from a mask
 on two consecutive days (57959, 58074, 58156).
+
+### sis-67, current masks as source points
+
+Same sequences, each mask shrunk to the middle of its bottom edge (`--points`).
+
+| Rule | Tolerance | Fires | Other smoke | Other | Unlabelled |
+|---|---|---|---|---|---|
+| bottom-centre | 0.02, 0.005 | 4 | 16 | 19 | 144 |
+| base band | 0.02, 0.005 | 7 | 26 | 31 | 192 |
+| origin, first 4 | 0.02, 0.005 | 3 | 15 | 24 | 146 |
+| bottom-centre | 0.06, 0.005 | 12 | 27 | 34 | 195 |
+| base band | 0.06, 0.005 | 15 | 36 | 47 | 255 |
+| origin, first 4 | 0.06, 0.005 | 9 | 25 | 35 | 201 |
+
+The origin rule depends on what the zone is. Around a source point with a tight
+tolerance it removes 188 sequences for 3 fires, against 143 for 3 with today's
+rule, and none of the six sequences read as real smoke. With the whole mask as
+zone and the same tolerance it removes 11 fires: a mask drawn around past
+detections is much larger than the place the smoke comes from.
 
 ### laluque, pose 225, hand-set zones
 
@@ -88,10 +121,15 @@ further along the horizon (gap up to 0.034 for 75% of boxes, 0.082 for 90%).
 | base band | none | 36.8% | 75 |
 | base band | 0.02, 0.005 | 48.8% | 102 |
 | base band, capped | 0.02, 0.005 | 25.2% | 50 |
+| origin, first 4 | none | 24.8% | 62 |
+| origin, first 4 | 0.02, 0.005 | 39.6% | 82 |
 | base band | 0.06, 0.005 | 61.4% | 137 |
+| origin, first 4 | 0.06, 0.005 | 61.4% | 133 |
 
 Here the cap removes most of the gain: this plant's plumes are often taller than
 twice its zone, so a cap tied to the zone height treats them as possible fires.
+The origin rule does not look at the size of the box: with a tight tolerance it
+removes 82 sequences, against 46 for IoU on the same zones.
 
 ### Segmentation link to the source (laluque, pose 225)
 
@@ -124,7 +162,10 @@ nothing to the box geometry.
 - The cap is tied to the zone height. It should follow the usual plume size of
   each source, which is not measured yet.
 - On sis-67 the zones are the current masks, drawn around past detections, not
-  source zones. On laluque the zones were placed from box statistics.
+  source zones. On laluque the zones were placed from box statistics. A source
+  point taken at the bottom-centre of a mask is a guess, not an annotation.
+- The threshold of the origin (one edge moves half as much as the other) is not
+  tuned.
 - "Real smoke" on the six sis-67 sequences is a reading of one frame each.
 - Laluque has almost no labels: "false positive" there rests on recurrence and
   on looking at the frames.

@@ -5,6 +5,8 @@ from compare_rules import (
     half_removed,
     ioa_rule,
     iou_rule,
+    origin,
+    origin_rule,
 )
 
 SOURCE = [0.49, 0.58, 0.51, 0.61]  # chimney outlet
@@ -49,3 +51,13 @@ def test_horizontal_tolerance_reaches_downwind_without_reaching_below():
     assert base_band_rule(DOWNWIND, SOURCE, (0.04, 0.005))
     assert not base_band_rule(BELOW, SOURCE, (0.06, 0.005))
     assert base_band_rule(BELOW, SOURCE, (0.06, 0.03))
+
+
+def test_origin_is_the_edge_that_stays_put():
+    # Left edge fixed on the chimney, right edge pushed around by the wind.
+    plume = [[0.50, 0.55, 0.50 + w, 0.60] for w in (0.03, 0.06, 0.045, 0.09)]
+    assert origin(plume) == (0.50, 0.60)
+    assert origin_rule(plume, [SOURCE], NONE)
+    assert not half_removed(plume, [SOURCE], bottom_centre_rule, NONE)
+    # Two boxes show no stable edge: back to the bottom-centre.
+    assert origin(plume[:2])[0] > 0.51
