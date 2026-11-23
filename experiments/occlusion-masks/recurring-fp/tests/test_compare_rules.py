@@ -6,6 +6,7 @@ from compare_rules import (
     ioa_rule,
     iou_rule,
     origin,
+    origin_case,
     origin_rule,
 )
 
@@ -61,3 +62,24 @@ def test_origin_is_the_edge_that_stays_put():
     assert not half_removed(plume, [SOURCE], bottom_centre_rule, NONE)
     # Two boxes show no stable edge: back to the bottom-centre.
     assert origin(plume[:2])[0] > 0.51
+
+
+def test_scaled_tolerance_follows_the_width_of_the_plume():
+    tol = (0.02, 0.005)
+    # Both start 0.03 right of the chimney: too far for the fixed tolerance.
+    wide = [[0.54, 0.55, 0.54 + w, 0.60] for w in (0.06, 0.09, 0.08, 0.10)]
+    puff = [[0.54, 0.585, 0.55, 0.60]] * 4
+    assert not origin_rule(wide, [SOURCE], tol)
+    assert origin_rule(wide, [SOURCE], tol, scale=1.0)
+    assert not origin_rule(puff, [SOURCE], tol, scale=1.0)
+
+
+def test_a_box_that_stays_put_is_read_at_its_bottom_centre():
+    # A building: the left edge jitters three times less than the right one,
+    # but neither really moves, so no edge is taken for a source.
+    still = [[0.40 + d, 0.50, 0.50 + 3 * d, 0.60] for d in (0, 0.001, -0.001, 0)]
+    assert origin_case(still) == "fixed"
+    assert abs(origin(still)[0] - 0.45) < 0.002
+    drifting = [[0.40 + d, 0.50, 0.50 + d, 0.60] for d in (0, 0.02, 0.04, 0.06)]
+    assert origin_case(drifting) == "unclear"
+    assert origin_case(still[:2]) == "unclear"

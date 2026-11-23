@@ -45,7 +45,14 @@ TOLERANCES = ((0.0, 0.0), (0.02, 0.005), (0.06, 0.005))
 # Images used to locate the origin of a sequence (one every 30 s). The plume
 # drifts along the horizon afterwards, and fewer than 3 boxes show no stable edge.
 FIRST = 4
+# Side edges that move less than this over those images belong to a box that
+# stays put (5 pixels on a 1280 wide frame). Set by hand, not tuned.
+FIXED = 0.004
 ORIGIN = f"origin, first {FIRST}"
+# With this share of the box width as a minimum x tolerance, a wide plume may
+# start further from the source than a small puff: its box is less precise.
+WIDTH_SCALE = 1.0
+SCALES = {ORIGIN: 0.0, "origin, scaled": WIDTH_SCALE}
 LABELS = {"wildfire_smoke": "fire", "other_smoke": "smoke", "other": "other"}
 GROUPS = ("fire", "smoke", "other", "none")
 
@@ -113,27 +120,42 @@ def half_removed(boxes, zones, rule, tol):
     return sum(flags) >= len(flags) / 2
 
 
+def origin_case(boxes):
+    """How the boxes tell where the smoke starts, which is also how far to
+    trust it: "fixed" when the box stays put, "left" or "right" when that edge
+    moves half as much as the other (a plume is anchored at its source), and
+    "unclear" otherwise or with fewer than 3 boxes."""
+    if len(boxes) < 3:
+        return "unclear"
+    left, right = pstdev(b[0] for b in boxes), pstdev(b[2] for b in boxes)
+    if max(left, right) < FIXED:
+        return "fixed"
+    if left < 0.5 * right:
+        return "left"
+    if right < 0.5 * left:
+        return "right"
+    return "unclear"
+
+
 def origin(boxes):
-    """Where the smoke starts: a plume is anchored at its source, so the side
-    edge that moves least over the boxes, at the height of their base. Falls
-    back to the bottom-centre when neither edge moves half as much as the other."""
+    """Where the smoke starts: the steady side edge when there is one, else the
+    bottom-centre, at the height of the base of the boxes."""
+    edge = {"left": 0, "right": 2}.get(origin_case(boxes))
     y = median(b[3] for b in boxes)
-    if len(boxes) >= 3:
-        left, right = pstdev(b[0] for b in boxes), pstdev(b[2] for b in boxes)
-        if left < 0.5 * right:
-            return median(b[0] for b in boxes), y
-        if right < 0.5 * left:
-            return median(b[2] for b in boxes), y
-    return median((b[0] + b[2]) / 2 for b in boxes), y
+    if edge is None:
+        return median((b[0] + b[2]) / 2 for b in boxes), y
+    return median(b[edge] for b in boxes), y
 
 
-def origin_rule(first, zones, tol):
-    """The origin of the first boxes lies in a zone: one answer per sequence."""
+def origin_rule(first, zones, tol, scale=0.0):
+    """The origin of the first boxes lies in a zone: one answer per sequence.
+    The x tolerance is at least `scale` times the median width of the boxes."""
     x, y = origin(first)
+    tol = (max(tol[0], scale * median(b[2] - b[0] for b in first)), tol[1])
     return any(bottom_centre_rule([x, y, x, y], zone, tol) for zone in zones)
 
 
-def fires_touched(fires, zones, rule, tol):
+def fires_touched(fires, zones, rule, tol, scale=0.0):
     """Mean share of real fires touched when each zone is slid along x.
     Without a box rule, the origin rule is applied."""
     shares = []
@@ -144,7 +166,7 @@ def fires_touched(fires, zones, rule, tol):
             hit = sum(
                 any(caught(f, moved, rule, tol))
                 if rule
-                else origin_rule(f[:FIRST], moved, tol)
+                else origin_rule(f[:FIRST], moved, tol, scale)
                 for f in fires
             )
             shares.append(hit / len(fires))
@@ -177,16 +199,18 @@ def compare(tubes, fires=(), fire_zones=()):
             for name, rule in RULES.items()
         }
         # The origin rule answers once for a sequence: all its boxes or none.
-        table[ORIGIN] = [
-            (g, [origin_rule(first, zones, tol)] * len(boxes))
-            for g, boxes, zones, first in tubes
-        ]
+        for name, scale in SCALES.items():
+            table[name] = [
+                (g, [origin_rule(first, zones, tol, scale)] * len(boxes))
+                for g, boxes, zones, first in tubes
+            ]
         for name, flags in table.items():
             removed = Counter(g for g, f in flags if sum(f) >= len(f) / 2)
             boxes = sum(sum(f) for _, f in flags) / n_boxes
             row = "".join(f"{removed[g]:>7}" for g in GROUPS)
+            scale = SCALES.get(name, 0.0)
             slid = (
-                f"{fires_touched(fires, fire_zones, RULES.get(name), tol):>7.1%}"
+                f"{fires_touched(fires, fire_zones, RULES.get(name), tol, scale):>7.1%}"
                 if fires
                 else ""
             )
@@ -229,6 +253,8 @@ def main():
     kind = "current masks" if args.masks_as_zones else "hand-set zones"
     kind += " as points" if args.points else ""
     print(f"{args.dataset}, {kind}: {len(tubes)} sequences on {len(poses)} poses")
+    cases = Counter(origin_case(first) for *_, first in tubes)
+    print("origin read from:", ", ".join(f"{k} {v}" for k, v in cases.most_common()))
 
     fires = load_fires(args.fires) if args.fires and not args.masks_as_zones else []
     compare(tubes, fires, [zone for pose in poses for zone in zones[pose]])
