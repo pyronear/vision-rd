@@ -5,6 +5,7 @@ ones that look like a recurring false positive (same place, several days).
     uv run download_sequences.py --camera laluque    # only cameras named *laluque*
     uv run download_sequences.py --camera laluque --images 225  # frames of a pose
     uv run download_sequences.py --dataset sis-67 --images-of 44869 69017
+    uv run download_sequences.py --dataset sis-67 --context --images-of 44869
 
 Credentials come from PYRO_API_LOGIN / PYRO_API_PASSWORD or an interactive prompt.
 Each dataset has its folder under data/. The download is saved as it goes and
@@ -17,6 +18,7 @@ import ast
 import getpass
 import json
 import os
+import random
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -188,18 +190,49 @@ def report(sequences, places):
         )
 
 
-def download_images(folder, todo):
-    """One frame per sequence: the middle one that has a box."""
+def pick(sequences, per_label, seed=0):
+    """`per_label` sequences of each API label, taking the cameras in turn so
+    that none dominates. The same seed gives the same list."""
+    rng = random.Random(seed)
+    chosen = []
+    for label in ("wildfire_smoke", "other_smoke", "other"):
+        cameras = {}
+        for seq in sequences:
+            if seq["is_wildfire"] == label and seq_box(seq):
+                cameras.setdefault(seq["camera_name"], []).append(seq)
+        turns = [cameras[name] for name in sorted(cameras)]
+        rng.shuffle(turns)  # else the first cameras by name fill a small pick
+        for group in turns:
+            rng.shuffle(group)
+        picked = []
+        while len(picked) < per_label and any(turns):
+            picked += [group.pop() for group in turns if group]
+        chosen += picked[:per_label]
+    return chosen
+
+
+def frames_of(seq, context=False):
+    """The middle frame that has a box and, with `context`, the first and the
+    last one too, in time order."""
+    frames = [d for d in seq["detections"] if real_boxes(d)]
+    keep = {len(frames) // 2} | ({0, len(frames) - 1} if context else set())
+    return [frames[k] for k in sorted(keep)]
+
+
+def frame_path(folder, seq, frame):
+    name = f"{seq['started_at'][:10]}_{seq['id']}_{frame['id']}.jpg"
+    return folder / "images" / f"pose_{seq['pose_id']}" / name
+
+
+def download_images(folder, todo, context=False):
     token = login()
     for i, seq in enumerate(todo, 1):
-        frames = [d for d in seq["detections"] if real_boxes(d)]
-        frame = frames[len(frames) // 2]
-        pose = folder / "images" / f"pose_{seq['pose_id']}"
-        pose.mkdir(parents=True, exist_ok=True)
-        target = pose / f"{seq['started_at'][:10]}_{seq['id']}_{frame['id']}.jpg"
-        if not target.exists():
-            url = call(f"/detections/{frame['id']}/url", token)["url"]
-            urllib.request.urlretrieve(url, target)
+        for frame in frames_of(seq, context):
+            target = frame_path(folder, seq, frame)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists():
+                url = call(f"/detections/{frame['id']}/url", token)["url"]
+                urllib.request.urlretrieve(url, target)
         print(f"\rimages: {i}/{len(todo)}", end="", flush=True)
     print(f"\n-> {folder / 'images'}")
 
@@ -214,6 +247,7 @@ def main():
     parser.add_argument("--min-days", type=int, default=5)
     parser.add_argument("--images", type=int, metavar="POSE_ID")
     parser.add_argument("--images-of", type=int, nargs="+", metavar="SEQUENCE_ID")
+    parser.add_argument("--context", action="store_true", help="first and last too")
     args = parser.parse_args()
     folder = DATA / (args.dataset or args.camera or "all")
     raw = folder / "sequences.json"
@@ -232,7 +266,7 @@ def main():
             for s in sequences
             if s["id"] in ids or (s["pose_id"] == args.images and s["id"] in places)
         ]
-        return download_images(folder, [s for s in todo if seq_box(s)])
+        return download_images(folder, [s for s in todo if seq_box(s)], args.context)
     kept = [{**s, "place": places[s["id"]]} for s in sequences if s["id"] in places]
     out = folder / "recurring_candidates.json"
     out.write_text(json.dumps(kept))

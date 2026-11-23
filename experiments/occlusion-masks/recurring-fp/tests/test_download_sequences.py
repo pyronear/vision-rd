@@ -61,3 +61,23 @@ def test_download_resumes_a_partial_file_and_keeps_it_on_error(tmp_path, monkeyp
     assert saved[0]["detections"] == []
     assert saved[1]["detections"][0]["boxes"] == [[0.1, 0.1, 0.2, 0.2]]
     assert "detections" not in saved[2]
+
+
+def test_pick_takes_each_label_and_spreads_over_cameras():
+    def seq(i, camera, label):
+        return {
+            "id": i,
+            "camera_name": camera,
+            "is_wildfire": label,
+            "detections": [{"boxes": [[0.1, 0.1, 0.2, 0.2]]}],
+        }
+
+    labels = ("wildfire_smoke", "other_smoke", "other", None)
+    sequences = [seq(i, "big" if i < 80 else "small", labels[i % 4]) for i in range(96)]
+    chosen = download_sequences.pick(sequences, per_label=4)
+    assert [s["is_wildfire"] for s in chosen] == [
+        label for label in labels[:3] for _ in range(4)
+    ]
+    cameras = [s["camera_name"] for s in chosen if s["is_wildfire"] == "other"]
+    assert sorted(cameras) == ["big", "big", "small", "small"]
+    assert chosen == download_sequences.pick(sequences, per_label=4)
