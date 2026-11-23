@@ -36,16 +36,24 @@ zone to the middle of its bottom edge, to test a source point with a tolerance.
 | base band | the zone touches its bottom quarter, over its whole width |
 | base band, capped | same, and the box is at most twice as tall as the zone |
 | origin, first 4 | the origin of the sequence lies in the zone |
+| origin, scaled | same, with an x tolerance of at least the box width |
 
 The tolerance around a zone is a pair (x, y).
 
 The origin rule answers once per sequence, from its first 4 images (one every
-30 s). The origin is the side edge of the boxes that moves least, at the height
-of their base: a plume is anchored at its source. When neither edge moves half
-as much as the other, it is the bottom-centre. Four images are enough: on pose
+30 s). The origin is read at the height of the base of the boxes, in one of
+three ways, which also says how far to trust it: a box that stays put (edges
+moving less than 0.004) gives its bottom-centre; when one side edge moves half
+as much as the other it is that edge, as a plume is anchored at its source;
+otherwise the bottom-centre again, marked unclear. Four images are enough: on pose
 225, 70 of the 143 sequences near a source have their origin within 0.02 of it
 with 4 images, 68 with the whole sequence and 46 with 2 images (one-off
 measurement, not in the script). Later the plume drifts along the horizon.
+
+The scaled variant takes the larger of the x tolerance and the median width of
+the first boxes. A small box that covers its source cannot place the origin
+wrong by more than half its width; a wide one can, and on pose 225 a wide box
+beside the plant almost touches it (median gap 0.009 above a width of 0.06).
 
 ```bash
 uv run download_sequences.py --camera laluque
@@ -54,6 +62,52 @@ uv run compare_rules.py --fires /path/to/annotation_export.json
 uv run compare_rules.py --dataset sis-67 --masks-as-zones
 uv run compare_rules.py --dataset sis-67 --masks-as-zones --points
 ```
+
+## Reviewing origin annotations
+
+`review_app.py` serves a page to check, image by image, a proposed smoke origin
+and a proposed mask: is it smoke, where does it start (visible source, hidden
+source or none), is the mask good. It reads and rewrites `annotations.json` in a
+batch folder; the format is in the script docstring.
+
+```bash
+uv run --with ultralytics make_batch.py --dataset sis-67 --name origin-batch2
+uv run review_app.py data/origin-batch2
+```
+
+`make_batch.py` picks the same number of sequences per API label, spread over
+the cameras, and prepares for each a crop of its first, middle and last frame
+with a SAM mask on the middle one. Every other item is blind: the proposal and
+the API label stay hidden until the reviewer has answered.
+
+Two batches were annotated by an AI assistant (blind to the labels in the
+second one) and checked by one reviewer: 18 images from the API downloads, then 40 of 60 images
+from pyro-dataset (20 wildfire, 20 industrial smoke, 20 false positives), 19 of
+them blind. The reviewer placed an origin on 26 images.
+
+| Origin estimate | Within 0.02 in x of the reviewer |
+|---|---|
+| bottom-centre of the box | 15 of 26 |
+| stable edge, first 4 images | 19 of 26 |
+| bottom of the SAM mask | 21 of 26 |
+| assistant | 25 of 25 (6 of 6 blind, largest gap 0.015) |
+
+- The way the origin was read tells when to trust it: right 8 times of 8 on
+  a box that stays put, 6 of 9 on a steady edge, 5 of 9 when unclear. Of the
+  3640 sis-67 sequences, 2384 start with a box that stays put and 579 are
+  unclear.
+- The spread comes from wide boxes: under 0.03 wide every estimate is right
+  (5 of 5); over 0.06, bottom-centre is right 3 times of 10, the stable edge 6
+  and the SAM mask 8.
+- On these 26 images the origin is always inside the detection box.
+- Smoke or not: the assistant and the reviewer never gave opposite answers; 10
+  of 40 differ by one step (yes / unsure / no). The reviewer is unsure on 15 of
+  40 images, 10 of them labelled smoke in the dataset.
+- SAM masks on the 22 images where the reviewer sees smoke: 11 good, 7 too
+  large, 2 partial, 2 unrelated. The assistant's opinion of a mask matches the
+  reviewer 8 times of 19 when blind: it is not a usable quality gate.
+
+One reviewer, 58 images: these are orders of magnitude, not rates.
 
 ## Results
 
@@ -71,10 +125,10 @@ the origin rule).
 | bottom-centre | none | 4 | 22 | 16 | 148 |
 | base band | none | 9 | 40 | 35 | 236 |
 | base band, capped | none | 5 | 33 | 27 | 198 |
-| origin, first 4 | none | 5 | 25 | 18 | 156 |
+| origin, first 4 | none | 4 | 25 | 18 | 156 |
 | base band | 0.02, 0.005 | 13 | 55 | 59 | 364 |
 | base band, capped | 0.02, 0.005 | 9 | 47 | 46 | 301 |
-| origin, first 4 | 0.02, 0.005 | 11 | 46 | 43 | 282 |
+| origin, first 4 | 0.02, 0.005 | 11 | 47 | 43 | 294 |
 | base band | 0.06, 0.005 | 19 | 70 | 79 | 460 |
 
 The base band rule removes about twice as many false positives as IoU, and
@@ -95,7 +149,8 @@ Same sequences, each mask shrunk to the middle of its bottom edge (`--points`).
 |---|---|---|---|---|---|
 | bottom-centre | 0.02, 0.005 | 4 | 16 | 19 | 144 |
 | base band | 0.02, 0.005 | 7 | 26 | 31 | 192 |
-| origin, first 4 | 0.02, 0.005 | 3 | 15 | 24 | 146 |
+| origin, first 4 | 0.02, 0.005 | 3 | 15 | 23 | 147 |
+| origin, scaled | 0.02, 0.005 | 4 | 17 | 24 | 157 |
 | bottom-centre | 0.06, 0.005 | 12 | 27 | 34 | 195 |
 | base band | 0.06, 0.005 | 15 | 36 | 47 | 255 |
 | origin, first 4 | 0.06, 0.005 | 9 | 25 | 35 | 201 |
@@ -105,6 +160,9 @@ tolerance it removes 188 sequences for 3 fires, against 143 for 3 with today's
 rule, and none of the six sequences read as real smoke. With the whole mask as
 zone and the same tolerance it removes 11 fires: a mask drawn around past
 detections is much larger than the place the smoke comes from.
+
+Scaling the x tolerance with the box width costs one more fire here, where a
+fixed tolerance of 0.06 costs six.
 
 ### laluque, pose 225, hand-set zones
 
@@ -121,15 +179,17 @@ further along the horizon (gap up to 0.034 for 75% of boxes, 0.082 for 90%).
 | base band | none | 36.8% | 75 |
 | base band | 0.02, 0.005 | 48.8% | 102 |
 | base band, capped | 0.02, 0.005 | 25.2% | 50 |
-| origin, first 4 | none | 24.8% | 62 |
-| origin, first 4 | 0.02, 0.005 | 39.6% | 82 |
+| origin, first 4 | none | 25.3% | 63 |
+| origin, first 4 | 0.02, 0.005 | 39.5% | 81 |
+| origin, scaled | 0.02, 0.005 | 46.3% | 100 |
 | base band | 0.06, 0.005 | 61.4% | 137 |
 | origin, first 4 | 0.06, 0.005 | 61.4% | 133 |
 
 Here the cap removes most of the gain: this plant's plumes are often taller than
 twice its zone, so a cap tied to the zone height treats them as possible fires.
 The origin rule does not look at the size of the box: with a tight tolerance it
-removes 82 sequences, against 46 for IoU on the same zones.
+removes 81 sequences, against 46 for IoU on the same zones, and 100 when the
+x tolerance follows the box width.
 
 ### Segmentation link to the source (laluque, pose 225)
 
@@ -164,8 +224,8 @@ nothing to the box geometry.
 - On sis-67 the zones are the current masks, drawn around past detections, not
   source zones. On laluque the zones were placed from box statistics. A source
   point taken at the bottom-centre of a mask is a guess, not an annotation.
-- The threshold of the origin (one edge moves half as much as the other) is not
-  tuned.
+- The thresholds of the origin (a box that stays put, one edge moving half as
+  much as the other) and the width scale (1.0) are not tuned.
 - "Real smoke" on the six sis-67 sequences is a reading of one frame each.
 - Laluque has almost no labels: "false positive" there rests on recurrence and
   on looking at the frames.
