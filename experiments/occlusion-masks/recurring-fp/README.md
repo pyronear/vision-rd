@@ -69,6 +69,20 @@ sis-67 the disagreements come almost all from one pose, where it fails outright:
 a production version needs a guard (two references that disagree, or an
 implausible shift, mean no matching for that alert).
 
+A longer study of the same question,
+[#164](https://github.com/pyronear/vision-rd/pull/164) (SDIS 77, one year,
+9,914 images of 30 poses, gradient ECC on the terrain below the skyline),
+finds the same thing with more data: no slow drift but discrete positions,
+including vertical states 4.5 to 10 pixels apart shared by all the poses of a
+camera, a median offset of 2.6 pixels (p95 10.9) and an estimator good to
+0.2 pixel. It also shows what the two tests above are too small to see: only
+75% of images register, from 28% to 100% depending on the pose and about 60%
+early and late in the day against 85% around noon. A sequence whose shift
+cannot be measured cannot be matched with this tolerance, so the share of
+plant sequences matched is bounded by that validity. The registration of #164
+is calibrated and should replace the one here once merged; its fixed crop
+leaves the skyline out, which the band used here keeps.
+
 Proposal, not tested end to end: keep with each pose the reference image on
 which its points were placed, measure the shift of the first image of each
 alert against it server-side, and replace the reference image when the check
