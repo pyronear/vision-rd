@@ -5,18 +5,24 @@
 
 The method kept for #131: one reference point per emitter, checked by a person.
 A sequence is matched when its origin (see `compare_rules.origin`) lies within
-TOL of that point, once the shift of the camera since the reference image is
-removed. A second point is added to an emitter only when one is not enough.
+TOL of that point, once the vertical shift of the camera since the reference
+image is removed. More points are added when one is not enough.
+
+Only the vertical shift is removed: the camera moves by a few pixels both ways,
+which is little against the x tolerance and more than the y tolerance. It is
+measured on each of the first images of the sequence, by phase correlation on
+the land and skyline band. Their median is kept, and trusted when most of them
+lie within AGREE of it: one image that registers elsewhere does not matter.
+A sequence whose shift is not trusted is not matched: the alert goes through.
+
+Nothing says what the true shift is, so the script checks that the measure
+agrees with itself: the shift of a sequence seen from three reference frames
+(first, middle, last of the pose) must be the same whichever way round.
+`--frames` runs that check on a folder with one frame per sequence.
 
 Frames and types (industrial smoke, wildfire) come from the annotated sequences
 of a pyro-dataset checkout. Their pose comes from the API downloads of
 `download_sequences.py`, joined on the alert id.
-
-The shift is a translation, measured by phase correlation on the land and
-skyline band of the frames. Nothing says what the true shift is, so the script
-checks that the measure agrees with itself: the shift of a frame seen from three
-reference frames (first, middle, last of the pose) must be the same whichever
-way round. `--frames` runs that check alone on a folder of frames of one pose.
 
 No reference point has been placed by hand yet. The middle of each group of
 industrial origins of a pose stands in for it, which favours the rule: read the
@@ -26,6 +32,7 @@ counts as what a well placed point can reach.
 import argparse
 import json
 from datetime import datetime
+from functools import cache
 from itertools import combinations
 from pathlib import Path
 from statistics import median
@@ -40,19 +47,20 @@ from download_sequences import DATA, real_boxes
 TOL = (0.02, 0.005)
 LINK = 0.03  # origins closer than this in x belong to the same emitter
 BAND = (0.34, 0.80)  # rows used to measure the shift: land and skyline, no sky
+AGREE = 1.0  # pixels: most first images of a sequence must be this close
 
 
+@cache
 def edges(path):
-    """Gradient strength of the land band of a frame, and the frame size. Light
-    changes from one day to the next, the skyline does not."""
+    """Gradient strength of the land band of a frame. Light changes from one
+    day to the next, the skyline does not."""
     grey = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE).astype(np.float32)
-    height, width = grey.shape
+    height = grey.shape[0]
     band = grey[int(BAND[0] * height) : int(BAND[1] * height)]
     band = cv2.GaussianBlur(band, (0, 0), 1.5)
-    strength = cv2.magnitude(
+    return cv2.magnitude(
         cv2.Sobel(band, cv2.CV_32F, 1, 0), cv2.Sobel(band, cv2.CV_32F, 0, 1)
     )
-    return strength, (width, height)
 
 
 def shift(reference, image):
@@ -62,15 +70,25 @@ def shift(reference, image):
     return moved
 
 
-def closure(strengths):
-    """How far three references disagree on the shift of each frame: one (x, y)
-    gap in pixels for every frame seen from two of the first, middle and last."""
-    refs = (0, len(strengths) // 2, len(strengths) - 1)
-    seen = {r: [shift(strengths[r], s) for s in strengths] for r in refs}
+def vertical(reference, images):
+    """Vertical shift in pixels of a sequence against a reference frame: the
+    median over its images, trusted when most of them lie within AGREE of it."""
+    moves = [shift(reference, image)[1] for image in images]
+    middle = median(moves)
+    close = sum(abs(move - middle) <= AGREE for move in moves)
+    return middle, close > len(moves) / 2
+
+
+def closure(sequences):
+    """How far three references disagree on the vertical shift of each sequence
+    (lists of images, in time order): for every sequence seen from two of the
+    first, middle and last, the gap in pixels and whether the shift was trusted."""
+    refs = (0, len(sequences) // 2, len(sequences) - 1)
+    seen = {r: [vertical(sequences[r][0], s) for s in sequences] for r in refs}
     return [
-        tuple(abs(seen[a][k][i] - seen[b][k][i] - seen[a][b][i]) for i in (0, 1))
+        (abs(seen[a][k][0] - seen[b][k][0] - seen[a][b][0]), seen[a][k][1])
         for a, b in combinations(refs, 2)
-        for k in set(range(len(strengths))) - {a, b}
+        for k in set(range(len(sequences))) - {a, b}
     ]
 
 
@@ -106,7 +124,7 @@ def closest_frame(images, moment):
 
 def typed_sequences(root, dataset):
     """Sequences of an API download that pyro-dataset also holds, as dicts with
-    their pose, label, types, origin and first frame."""
+    their pose, label, types, origin and first frames."""
     held = {}
     for meta in root.glob("raw/*/data/*/meta.json"):
         content = json.loads(meta.read_text())
@@ -120,35 +138,37 @@ def typed_sequences(root, dataset):
     sequences = json.loads((DATA / dataset / "sequences.json").read_text())
     found = []
     for seq in sequences["sequences"]:
-        frames = [d for d in seq.get("detections", []) if real_boxes(d)]
-        if seq["id"] not in held or not frames:
+        first = [d for d in seq.get("detections", []) if real_boxes(d)][:FIRST]
+        if seq["id"] not in held or not first:
             continue
         types, images = held[seq["id"]]
-        boxes = [box for d in frames[:FIRST] for box in real_boxes(d)]
+        frames = [closest_frame(images, d["recorded_at"]) for d in first]
         found.append(
             {
                 "pose": seq["pose_id"],
                 "started_at": seq["started_at"],
                 "fire": seq["is_wildfire"] == "wildfire_smoke",
                 "industrial": types == {"industrial"},
-                "origin": origin(boxes),
-                "frame": closest_frame(images, frames[0]["recorded_at"]),
+                "origin": origin([box for d in first for box in real_boxes(d)]),
+                "frames": list(dict.fromkeys(frames)),
             }
         )
     return found
 
 
 def compensate(sequences):
-    """Add to each sequence its camera shift, in pixels, since the first
-    sequence of its pose, and its origin with that shift removed."""
+    """Add to each sequence the shift of the camera since the first sequence of
+    its pose, in pixels, whether that shift is trusted, and its origin with the
+    vertical shift removed."""
     first = {}
     for seq in sorted(sequences, key=lambda s: s["started_at"]):
-        strength, (width, height) = edges(seq["frame"])
+        images = [edges(frame) for frame in seq["frames"]]
         seq["reference"] = seq["pose"] not in first
-        dx, dy = shift(first.setdefault(seq["pose"], strength), strength)
-        x, y = seq["origin"]
-        seq["shift"] = (dx, dy)
-        seq["steady"] = (x - dx / width, y - dy / height)
+        reference = first.setdefault(seq["pose"], images[0])
+        dy, seq["trusted"] = vertical(reference, images)
+        seq["shift"] = (shift(reference, images[0])[0], dy)
+        height = images[0].shape[0] / (BAND[1] - BAND[0])
+        seq["steady"] = (seq["origin"][0], seq["origin"][1] - dy / height)
 
 
 def report(dataset, sequences):
@@ -165,6 +185,13 @@ def report(dataset, sequences):
         grouped += [s for s in here if s["steady"] in repeated]
     exposed = [s for s in fires if s["pose"] in points]
 
+    def matched(seqs, key, tol):
+        return sum(
+            (key == "origin" or s["trusted"])
+            and any(near(s[key], p, tol) for p in points[s["pose"]])
+            for s in seqs
+        )
+
     moves = [s["shift"] for s in plants if not s["reference"]]
     print(
         f"\n{dataset}: {len(plants)} industrial sequences on {len(points)} poses, "
@@ -174,45 +201,53 @@ def report(dataset, sequences):
         sizes = sorted(abs(m[axis]) for m in moves)
         middle, largest = median(sizes), sizes[-1]
         print(f"  camera shift in {name}: median {middle:.1f} px, max {largest:.1f}")
-    print("  tolerance       matched as recorded   shift removed   fires matched")
+    doubted = sum(not s["trusted"] for s in grouped + exposed)
+    print(f"  shift not trusted: {doubted} of {len(grouped) + len(exposed)} sequences")
+    print("  tolerance       matched as recorded   y shift removed   fires matched")
     for tol in (TOL, (0.025, TOL[1]), (0.03, TOL[1])):
-        counts = [
-            sum(any(near(s[key], p, tol) for p in points[s["pose"]]) for s in group)
-            for key, group in (
-                ("origin", grouped),
-                ("steady", grouped),
-                ("steady", exposed),
-            )
-        ]
         print(
-            f"  {tol[0]:<5} {tol[1]:<8}  {counts[0]:>3} of {len(grouped):<14}"
-            f"{counts[1]:>3} of {len(grouped):<10}{counts[2]:>3} of {len(exposed)}"
+            f"  {tol[0]:<5} {tol[1]:<8}"
+            f"  {matched(grouped, 'origin', tol):>3} of {len(grouped):<14}"
+            f"{matched(grouped, 'steady', tol):>3} of {len(grouped):<12}"
+            f"{matched(exposed, 'steady', tol):>3} of {len(exposed)}"
         )
 
 
 def stability(name, poses):
-    """Print how well the shift agrees with itself over the frames of each pose
-    (lists of frame paths in time order)."""
-    gaps = [g for paths in poses for g in closure([edges(p)[0] for p in paths])]
-    frames = sum(map(len, poses))
-    print(f"\n{name}: shift checked on {frames} frames of {len(poses)} poses")
-    for axis, label in enumerate("xy"):
-        sizes = sorted(g[axis] for g in gaps)
-        off = sum(v > 2 for v in sizes) / len(sizes)
-        print(
-            f"  disagreement in {label}: median {median(sizes):.2f} px, "
-            f"90% under {sizes[int(0.9 * len(sizes))]:.2f}, over 2 px: {off:.0%}"
-        )
+    """Print how well the vertical shift agrees with itself on each pose (lists
+    of sequences in time order, each a list of frame paths)."""
+    gaps = [
+        gap
+        for sequences in poses
+        for gap in closure([[edges(p) for p in frames] for frames in sequences])
+    ]
+    count = sum(map(len, poses))
+    print(
+        f"\n{name}: vertical shift checked on {count} sequences of {len(poses)} poses"
+    )
+    for label, part in (
+        ("all", gaps),
+        ("trusted", [g for g in gaps if g[1]]),
+        ("not trusted", [g for g in gaps if not g[1]]),
+    ):
+        sizes = sorted(g[0] for g in part)
+        if sizes:
+            off = sum(v > 2 for v in sizes) / len(sizes)
+            print(
+                f"  {label:<16}{len(sizes) / len(gaps):>5.0%} of cases, disagreement: "
+                f"median {median(sizes):.2f} px, over 2 px: {off:.1%}"
+            )
 
 
 def main():
     parser = argparse.ArgumentParser(description="Match origins to source points")
     parser.add_argument("--pyro-dataset", type=Path)
     parser.add_argument("--datasets", nargs="+", default=["laluque", "sis-67"])
-    parser.add_argument("--frames", type=Path, help="frames of one pose, by name")
+    parser.add_argument("--frames", type=Path, help="one frame per sequence, by name")
     args = parser.parse_args()
     if args.frames:
-        return stability(args.frames.name, [sorted(args.frames.glob("*.jpg"))])
+        alone = [[frame] for frame in sorted(args.frames.glob("*.jpg"))]
+        return stability(args.frames.name, [alone])
     if not args.pyro_dataset:
         parser.error("give --pyro-dataset or --frames")
     for dataset in args.datasets:
@@ -222,8 +257,8 @@ def main():
         report(dataset, kept)
         poses = {}
         for seq in sorted(sequences, key=lambda s: s["started_at"]):
-            poses.setdefault(seq["pose"], []).append(seq["frame"])
-        stability(dataset, [frames for frames in poses.values() if len(frames) >= 8])
+            poses.setdefault(seq["pose"], []).append(seq["frames"])
+        stability(dataset, [found for found in poses.values() if len(found) >= 8])
 
 
 if __name__ == "__main__":

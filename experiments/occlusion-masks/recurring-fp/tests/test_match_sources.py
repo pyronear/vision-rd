@@ -12,9 +12,24 @@ def test_shift_recovers_a_known_camera_move():
     dx, dy = match_sources.shift(scene, moved)
     assert abs(dx - 7) < 0.5
     assert abs(dy + 3) < 0.5
-    # Seen from any of three references, a frame gets the same shift.
-    views = [np.roll(scene, (k, 2 * k), axis=(0, 1)) for k in range(5)]
-    assert max(max(gap) for gap in match_sources.closure(views)) < 0.5
+
+
+def test_vertical_shift_is_trusted_when_most_images_agree():
+    scene = np.random.default_rng(0).random((120, 320)).astype(np.float32)
+    down = np.roll(scene, 4, axis=0)  # the sequence sits 4 px lower
+    astray = np.roll(scene, 9, axis=0)  # an image that registers elsewhere
+    dy, trusted = match_sources.vertical(scene, [down] * 4)
+    assert abs(dy - 4) < 0.5
+    assert trusted
+    # One image astray out of four changes nothing: the median ignores it.
+    dy, trusted = match_sources.vertical(scene, [down, down, astray, down])
+    assert abs(dy - 4) < 0.5
+    assert trusted
+    # Two out of four: nothing says which pair is right.
+    assert not match_sources.vertical(scene, [down, down, astray, astray])[1]
+    # Seen from any of three references, a sequence gets the same shift.
+    sequences = [[np.roll(scene, k, axis=0)] * 2 for k in range(5)]
+    assert all(gap < 0.5 and ok for gap, ok in match_sources.closure(sequences))
 
 
 def test_one_point_per_emitter_once_the_shift_is_removed():

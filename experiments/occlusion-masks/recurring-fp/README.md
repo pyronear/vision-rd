@@ -18,8 +18,8 @@ Two datasets, 23 May to 18 November 2026:
 
 One reference point per emitter (plant, chimney), placed on a reference image
 of the pose and checked by a person. A sequence is matched to an emitter when
-its origin lies within 0.02 in x and 0.005 in y of that point, once the shift of
-the camera since the reference image is removed. The origin comes from the
+its origin lies within 0.02 in x and 0.005 in y of that point, once the
+vertical shift of the camera since the reference image is removed. The origin comes from the
 detection boxes of the first 4 images (see below). Points are added as needed:
 when false positives keep coming from a place, it gets another point. The
 tolerance stays tight, because a wider one matches real fires.
@@ -33,15 +33,15 @@ uv run --with ultralytics match_sources.py --pyro-dataset /path/to/pyro-dataset/
 uv run --with ultralytics match_sources.py --frames data/laluque/images/pose_225
 ```
 
-| Tolerance (x, y) | laluque: matched as recorded | laluque: shift removed | sis-67: labelled fires matched |
+| Tolerance (x, y) | laluque: matched as recorded | laluque: vertical shift removed | sis-67: labelled fires matched |
 |---|---|---|---|
-| 0.02, 0.005 | 16 of 26 | 22 of 26 | 0 of 16 |
-| 0.025, 0.005 | 17 of 26 | 26 of 26 | 2 of 16 |
-| 0.03, 0.005 | 19 of 26 | 26 of 26 | 2 of 16 |
+| 0.02, 0.005 | 16 of 26 | 23 of 26 | 0 of 16 |
+| 0.025, 0.005 | 18 of 26 | 26 of 26 | 2 of 16 |
+| 0.03, 0.005 | 18 of 26 | 26 of 26 | 2 of 16 |
 
 The 26 sequences form 5 groups on 3 poses of one camera; 8 more industrial
 sequences stand alone and would each need a point. The origins of one plant
-spread over up to 0.043 in x (55 pixels): at 0.02 the 4 misses lie 2 pixels
+spread over up to 0.043 in x (55 pixels): at 0.02 the misses lie 2 pixels
 outside the zone.
 
 ### Camera shift
@@ -52,22 +52,38 @@ vertical positions 5 pixels apart. That is more than the y tolerance (0.005 is
 3.6 pixels), so the shift has to be removed: it explains all the vertical
 spread of the origins of a plant, and almost none of the horizontal one.
 
-The shift is taken as a translation and measured by phase correlation between
-the reference frame and the first frame of the sequence, on the gradient of the
-land and skyline band. There is no ground truth for it, so the check is that
-the measure agrees with itself: a frame seen from three reference frames
-(first, middle and last of the pose) must get the same shift whichever way
-round.
+Only the vertical shift is removed. The x tolerance (26 pixels) is well above
+the horizontal shift, the y tolerance is below the vertical one. Measured once
+on the 26 laluque sequences, with one image per sequence: 16 matched with no
+correction, 17 with the horizontal shift removed, 22 with the vertical one, 22
+with both.
 
-| Frames | Period | Disagreement, median | 90% under | Over 2 pixels |
-|---|---|---|---|---|
-| laluque pose 225, 232 frames | 23 May to 17 November, 5 h to 19 h UTC | 0.24 px | 0.66 px | 0% |
-| sis-67, 377 frames of 30 poses | July to September | 0.15 px | 0.71 px | 3% |
+The shift is taken as a translation and measured by phase correlation against
+the reference frame, on the gradient of the land and skyline band; only its
+vertical part is used. It is measured on each of the first 4 images of the
+sequence and their median is kept: one image that registers elsewhere does not
+matter. The shift is trusted when most of the images lie within 1 pixel of that
+median; otherwise the sequence is not matched and the alert goes through. A
+vertical shift read from a profile of horizontal edges alone, without the full
+registration, was tried and is less reliable (22% of sis-67 comparisons off by
+more than 2 pixels).
+
+There is no ground truth for the shift, so the check is that the measure
+agrees with itself: a sequence seen from three reference frames (first, middle
+and last of the pose) must get the same shift whichever way round.
+
+| Sequences | Period | Disagreement, median | Over 2 pixels |
+|---|---|---|---|
+| laluque pose 225, 232 (one frame each) | 23 May to 17 November, 5 h to 19 h UTC | 0.13 px | 0% |
+| sis-67, 377 on 30 poses | July to September | 0.13 px | 2.9% |
 
 The measure holds through six months of light and season on one pose. On
-sis-67 the disagreements come almost all from one pose, where it fails outright:
-a production version needs a guard (two references that disagree, or an
-implausible shift, mean no matching for that alert).
+sis-67 the disagreements come almost all from one pose, where every image
+fails the same way: the images of a sequence then agree with each other, so
+the trust test does not catch it (asking all 4 images to agree instead of most
+drops 3% of the sequences and brings 2.9% down to 2.5%). A wrong shift mostly
+moves the origin out of the tolerance, so the sequence is not matched: the
+error goes the safe way.
 
 A longer study of the same question,
 [#164](https://github.com/pyronear/vision-rd/pull/164) (SDIS 77, one year,
@@ -83,11 +99,21 @@ plant sequences matched is bounded by that validity. The registration of #164
 is calibrated and should replace the one here once merged; its fixed crop
 leaves the skyline out, which the band used here keeps.
 
+Where it fits in pyro-engine (read, not run): today a detection is dropped
+frame by frame when its IoU with a mask exceeds 0.1, before anything else. With
+the temporal service on, the engine already groups the frames of an alert into
+an event, submits the frames that hold a detection from the 4th on, keeps the
+verdict for the rest of the event and sends the frames anyway when the service
+does not answer. The rule here needs the same things: the first 4 images, one
+verdict per event, and no masking when in doubt. The engine also uploads an
+image of each pose every day at noon, the hour when registration works best in
+#164: a fresh reference for the season.
+
 Proposal, not tested end to end: keep with each pose the reference image on
-which its points were placed, measure the shift of the first image of each
-alert against it server-side, and replace the reference image when the check
-starts to fail (new season, pruned trees), carrying the points over with the
-shift between the old and the new reference.
+which its points were placed, measure the vertical shift of the first images of
+each alert against it, and replace the reference image when the check starts to
+fail (new season, pruned trees), carrying the points over with the shift
+between the old and the new reference.
 
 ## Approach
 
