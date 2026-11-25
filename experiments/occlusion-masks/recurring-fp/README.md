@@ -14,6 +14,67 @@ Two datasets, 23 May to 18 November 2026:
 - `sis-67`: 13 cameras, 5390 sequences, 878 labelled (140 fires), 71 masks on
   28 poses. Used to count real fires removed.
 
+## Method kept
+
+One reference point per emitter (plant, chimney), placed on a reference image
+of the pose and checked by a person. A sequence is matched to an emitter when
+its origin lies within 0.02 in x and 0.005 in y of that point, once the shift of
+the camera since the reference image is removed. The origin comes from the
+detection boxes of the first 4 images (see below). Points are added as needed:
+when false positives keep coming from a place, it gets another point. The
+tolerance stays tight, because a wider one matches real fires.
+
+`match_sources.py` measures this on the sequences that pyro-dataset types as
+industrial smoke. No point has been placed by hand yet: the middle of each
+group of industrial origins stands in for it, which favours the rule.
+
+```bash
+uv run --with ultralytics match_sources.py --pyro-dataset /path/to/pyro-dataset/data
+uv run --with ultralytics match_sources.py --frames data/laluque/images/pose_225
+```
+
+| Tolerance (x, y) | laluque: matched as recorded | laluque: shift removed | sis-67: labelled fires matched |
+|---|---|---|---|
+| 0.02, 0.005 | 16 of 26 | 22 of 26 | 0 of 16 |
+| 0.025, 0.005 | 17 of 26 | 26 of 26 | 2 of 16 |
+| 0.03, 0.005 | 19 of 26 | 26 of 26 | 2 of 16 |
+
+The 26 sequences form 5 groups on 3 poses of one camera; 8 more industrial
+sequences stand alone and would each need a point. The origins of one plant
+spread over up to 0.043 in x (55 pixels): at 0.02 the 4 misses lie 2 pixels
+outside the zone.
+
+### Camera shift
+
+A camera does not come back exactly to a pose. Between sequences the frame
+moves by 3 pixels in x and 1 in y (medians), up to 7, and one pose has two
+vertical positions 5 pixels apart. That is more than the y tolerance (0.005 is
+3.6 pixels), so the shift has to be removed: it explains all the vertical
+spread of the origins of a plant, and almost none of the horizontal one.
+
+The shift is taken as a translation and measured by phase correlation between
+the reference frame and the first frame of the sequence, on the gradient of the
+land and skyline band. There is no ground truth for it, so the check is that
+the measure agrees with itself: a frame seen from three reference frames
+(first, middle and last of the pose) must get the same shift whichever way
+round.
+
+| Frames | Period | Disagreement, median | 90% under | Over 2 pixels |
+|---|---|---|---|---|
+| laluque pose 225, 232 frames | 23 May to 17 November, 5 h to 19 h UTC | 0.24 px | 0.66 px | 0% |
+| sis-67, 377 frames of 30 poses | July to September | 0.15 px | 0.71 px | 3% |
+
+The measure holds through six months of light and season on one pose. On
+sis-67 the disagreements come almost all from one pose, where it fails outright:
+a production version needs a guard (two references that disagree, or an
+implausible shift, mean no matching for that alert).
+
+Proposal, not tested end to end: keep with each pose the reference image on
+which its points were placed, measure the shift of the first image of each
+alert against it server-side, and replace the reference image when the check
+starts to fail (new season, pruned trees), carrying the points over with the
+shift between the old and the new reference.
+
 ## Approach
 
 `download_sequences.py` pulls the sequences, detection boxes and current masks
@@ -227,6 +288,12 @@ nothing to the box geometry.
 - The thresholds of the origin (a box that stays put, one edge moving half as
   much as the other) and the width scale (1.0) are not tuned.
 - "Real smoke" on the six sis-67 sequences is a reading of one frame each.
+- The shift check covers one pose over six months, in a pine forest that
+  changes little, and 30 poses over three summer months. No winter, no snow, no
+  leaf fall. Agreeing with itself is not the same as being right: the vertical
+  spread of plant origins dropping from 0.009 to 0.002 once the shift is
+  removed is the only outside evidence.
+- The matching counts rest on 26 sequences of one camera and 16 labelled fires.
 - Laluque has almost no labels: "false positive" there rests on recurrence and
   on looking at the frames.
 - The API only holds detections that already passed the current masks.
