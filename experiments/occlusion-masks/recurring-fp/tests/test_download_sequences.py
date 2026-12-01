@@ -81,3 +81,63 @@ def test_pick_takes_each_label_and_spreads_over_cameras():
     cameras = [s["camera_name"] for s in chosen if s["is_wildfire"] == "other"]
     assert sorted(cameras) == ["big", "big", "small", "small"]
     assert chosen == download_sequences.pick(sequences, per_label=4)
+
+
+def test_an_alert_brings_its_sequence_first_frames_and_pose_image(
+    tmp_path, monkeypatch
+):
+    detections = [
+        {
+            "id": i,
+            "recorded_at": f"2026-08-01T10:{i:02d}:00",
+            "bucket_key": f"k{i}",
+            "bbox": "[(0.1,0.1,0.2,0.2,0.5)]" if i else "[]",
+        }
+        for i in range(10)
+    ]
+
+    def call(path, token=None, form=None, **params):
+        if path == "/cameras/":
+            return [{"id": 7, "name": "tower-01"}]
+        if path == "/alerts/5/sequences":
+            return [
+                {
+                    "id": 9,
+                    "camera_id": 7,
+                    "pose_id": 3,
+                    "started_at": "2026-08-01T10:00:00",
+                }
+            ]
+        if path == "/poses/3/occlusion_masks":
+            return [{"id": 1, "mask": "(0.1,0.1,0.2,0.2)"}]
+        if path == "/poses/3":
+            return {"id": 3, "image_url": "https://example.test/pose.jpg"}
+        return {"url": "https://example.test" + path}
+
+    fetched = []
+    monkeypatch.setattr(download_sequences, "login", lambda: "token")
+    monkeypatch.setattr(download_sequences, "call", call)
+    monkeypatch.setattr(download_sequences, "pages", lambda *a, **k: iter(detections))
+    monkeypatch.setattr(
+        download_sequences.urllib.request,
+        "urlretrieve",
+        lambda url, target: (fetched.append(url), target.write_bytes(b"jpg")),
+    )
+    download_sequences.download_alerts(tmp_path, [5])
+    download_sequences.download_alerts(tmp_path, [5])  # a second run adds nothing
+
+    (seq,) = json.loads((tmp_path / "sequences.json").read_text())["sequences"]
+    assert (seq["alert_id"], seq["camera_name"], len(seq["detections"])) == (
+        5,
+        "tower-01",
+        10,
+    )
+    # Frames 1 to 4 locate the origin, 5 is the middle one, 9 the last; 0 has no box.
+    frames = sorted(int(u.split("/")[-2]) for u in fetched if "/detections/" in u)
+    assert frames == [1, 2, 3, 4, 5, 9]
+    assert (tmp_path / "images" / "pose_3" / "reference.jpg").exists()
+    # The score of each box is kept, so that weak boxes can be left out later.
+    frame = seq["detections"][1]
+    assert frame["scores"] == [0.5]
+    assert download_sequences.real_boxes(frame, min_score=0.4) == frame["boxes"]
+    assert download_sequences.real_boxes(frame, min_score=0.6) == []

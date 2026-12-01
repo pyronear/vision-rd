@@ -6,6 +6,7 @@ ones that look like a recurring false positive (same place, several days).
     uv run download_sequences.py --camera laluque --images 225  # frames of a pose
     uv run download_sequences.py --dataset sis-67 --images-of 44869 69017
     uv run download_sequences.py --dataset sis-67 --context --images-of 44869
+    uv run download_sequences.py --alerts 57493 57494  # by platform alert number
 
 Credentials come from PYRO_API_LOGIN / PYRO_API_PASSWORD or an interactive prompt.
 Each dataset has its folder under data/. The download is saved as it goes and
@@ -29,6 +30,7 @@ from statistics import median
 API = "https://alertapi.pyronear.org/api/v1"
 DATA = Path(__file__).parent / "data"
 CELL = 0.025  # grid used to name a place in the image
+LEAD = 4  # first frames with a box kept for an alert: they locate the origin
 
 
 def call(path, token=None, form=None, **params):
@@ -86,6 +88,25 @@ def list_sequences(token, camera_filter, days):
     return {"cameras": cameras, "masks": masks, "sequences": sequences}
 
 
+def detections_of(token, sequence_id):
+    """Detections of a sequence, oldest first, with the score the engine sent
+    for each box. Presigned image URLs expire: the bucket key is kept, the URL
+    is not."""
+    found = []
+    for d in pages(f"/sequences/{sequence_id}/detections", token, 500, desc=False):
+        boxes = ast.literal_eval(d["bbox"])
+        found.append(
+            {
+                "id": d["id"],
+                "recorded_at": d["recorded_at"],
+                "bucket_key": d["bucket_key"],
+                "boxes": [list(b[:4]) for b in boxes],
+                "scores": [b[4] if len(b) > 4 else 1.0 for b in boxes],
+            }
+        )
+    return found
+
+
 def download(raw, camera_filter, days):
     """Fill `raw` with the sequences and their boxes, resuming a partial file."""
     token = login()
@@ -100,17 +121,7 @@ def download(raw, camera_filter, days):
     done = len(data["sequences"]) - len(todo)
     try:
         for i, seq in enumerate(todo, 1):
-            # Presigned image URLs expire: keep bucket_key, drop the URLs.
-            path = f"/sequences/{seq['id']}/detections"
-            seq["detections"] = [
-                {
-                    "id": d["id"],
-                    "recorded_at": d["recorded_at"],
-                    "bucket_key": d["bucket_key"],
-                    "boxes": [list(b[:4]) for b in ast.literal_eval(d["bbox"])],
-                }
-                for d in pages(path, token, 500, desc=False)
-            ]
+            seq["detections"] = detections_of(token, seq["id"])
             if i % 200 == 0:
                 raw.write_text(json.dumps(data))
             total = len(data["sequences"])
@@ -122,9 +133,16 @@ def download(raw, camera_filter, days):
     return data
 
 
-def real_boxes(detection):
-    """The API stores zero-area placeholder boxes on some frames: skip them."""
-    return [b for b in detection["boxes"] if b[2] > b[0] and b[3] > b[1]]
+def real_boxes(detection, min_score=0.0):
+    """Boxes of a frame without the zero-area placeholders the API stores on
+    some frames and, with `min_score`, without the weaker ones. Downloads made
+    before the scores were kept have none: every box passes."""
+    scores = detection.get("scores") or [1.0] * len(detection["boxes"])
+    return [
+        box
+        for box, score in zip(detection["boxes"], scores, strict=True)
+        if box[2] > box[0] and box[3] > box[1] and score >= min_score
+    ]
 
 
 def seq_box(seq):
@@ -224,17 +242,63 @@ def frame_path(folder, seq, frame):
     return folder / "images" / f"pose_{seq['pose_id']}" / name
 
 
+def fetch_frame(token, folder, seq, frame):
+    target = frame_path(folder, seq, frame)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        url = call(f"/detections/{frame['id']}/url", token)["url"]
+        urllib.request.urlretrieve(url, target)
+
+
 def download_images(folder, todo, context=False):
     token = login()
     for i, seq in enumerate(todo, 1):
         for frame in frames_of(seq, context):
-            target = frame_path(folder, seq, frame)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if not target.exists():
-                url = call(f"/detections/{frame['id']}/url", token)["url"]
-                urllib.request.urlretrieve(url, target)
+            fetch_frame(token, folder, seq, frame)
         print(f"\rimages: {i}/{len(todo)}", end="", flush=True)
     print(f"\n-> {folder / 'images'}")
+
+
+def download_alerts(folder, alerts):
+    """Add to the dataset the sequences of some alerts, with their first LEAD
+    frames, middle and last one, the masks of their pose and its image."""
+    token = login()
+    raw = folder / "sequences.json"
+    data = {"masks": {}, "sequences": []}
+    if raw.exists():
+        data = json.loads(raw.read_text())
+    held = {s["id"]: s for s in data["sequences"]}
+    names = {c["id"]: c["name"] for c in call("/cameras/", token)}
+    for alert in alerts:
+        for seq in call(f"/alerts/{alert}/sequences", token):
+            # A sequence fetched before the scores were kept is fetched again.
+            old = held.get(seq["id"], {"detections": [{}]})
+            if all("scores" in d for d in old["detections"]):
+                continue
+            seq["alert_id"] = alert
+            seq["camera_name"] = names.get(seq["camera_id"], "unknown")
+            seq["detections"] = detections_of(token, seq["id"])
+            held[seq["id"]] = seq
+            frames = [d for d in seq["detections"] if real_boxes(d)]
+            wanted = frames[:LEAD] + (frames_of(seq, context=True) if frames else [])
+            for frame in {f["id"]: f for f in wanted}.values():
+                fetch_frame(token, folder, seq, frame)
+            pose = seq["pose_id"]
+            if pose is None:
+                continue
+            data["masks"][str(pose)] = call(f"/poses/{pose}/occlusion_masks", token)
+            reference = folder / "images" / f"pose_{pose}" / "reference.jpg"
+            image_url = call(f"/poses/{pose}", token).get("image_url")
+            if image_url and not reference.exists():
+                reference.parent.mkdir(parents=True, exist_ok=True)
+                urllib.request.urlretrieve(image_url, reference)
+            print(
+                f"alert {alert}: sequence {seq['id']}, {len(frames)} frames with a box"
+            )
+    data["sequences"] = list(held.values())
+    folder.mkdir(parents=True, exist_ok=True)
+    raw.write_text(json.dumps(data))
+    print(f"-> {folder}")
 
 
 def main():
@@ -248,7 +312,10 @@ def main():
     parser.add_argument("--images", type=int, metavar="POSE_ID")
     parser.add_argument("--images-of", type=int, nargs="+", metavar="SEQUENCE_ID")
     parser.add_argument("--context", action="store_true", help="first and last too")
+    parser.add_argument("--alerts", type=int, nargs="+", metavar="ALERT_ID")
     args = parser.parse_args()
+    if args.alerts:
+        return download_alerts(DATA / (args.dataset or "alerts"), args.alerts)
     folder = DATA / (args.dataset or args.camera or "all")
     raw = folder / "sequences.json"
     data = json.loads(raw.read_text()) if raw.exists() else None
