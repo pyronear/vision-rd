@@ -5,6 +5,7 @@ from compare_rules import (
     half_removed,
     ioa_rule,
     iou_rule,
+    main_track,
     origin,
     origin_case,
     origin_rule,
@@ -83,3 +84,14 @@ def test_a_box_that_stays_put_is_read_at_its_bottom_centre():
     drifting = [[0.40 + d, 0.50, 0.50 + d, 0.60] for d in (0, 0.02, 0.04, 0.06)]
     assert origin_case(drifting) == "unclear"
     assert origin_case(still[:2]) == "unclear"
+
+
+def test_the_origin_is_read_on_the_detected_smoke_only():
+    plume = [[0.50, 0.55, 0.50 + w, 0.60] for w in (0.03, 0.06, 0.045)]
+    other = [0.80, 0.50, 0.84, 0.56]  # the box jumped to another smoke once
+    mixed = [plume[0], other, *plume[1:]]
+    assert main_track(mixed) == plume
+    assert origin(main_track(mixed))[0] == 0.50
+    assert origin(mixed)[0] > 0.51  # mixing both moves the origin away
+    # As many boxes on each smoke: the one the sequence started on.
+    assert main_track([other, plume[0], other, plume[1]]) == [other, other]

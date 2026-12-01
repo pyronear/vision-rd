@@ -146,7 +146,10 @@ The origin rule answers once per sequence, from its first 4 images (one every
 three ways, which also says how far to trust it: a box that stays put (edges
 moving less than 0.004) gives its bottom-centre; when one side edge moves half
 as much as the other it is that edge, as a plume is anchored at its source;
-otherwise the bottom-centre again, marked unclear. Four images are enough: on pose
+otherwise the bottom-centre again, marked unclear. Only the boxes that sit on
+the detected smoke are used: when the first boxes fall on two places (about 1%
+of the sequences, the detection jumping to another smoke for a frame), the
+largest group linked by overlap is kept, else the origin lies between the two. Four images are enough: on pose
 225, 70 of the 143 sequences near a source have their origin within 0.02 of it
 with 4 images, 68 with the whole sequence and 46 with 2 images (one-off
 measurement, not in the script). Later the plume drifts along the horizon.
@@ -195,7 +198,7 @@ them blind. The reviewer placed an origin on 26 images.
 
 - The way the origin was read tells when to trust it: right 8 times of 8 on
   a box that stays put, 6 of 9 on a steady edge, 5 of 9 when unclear. Of the
-  3640 sis-67 sequences, 2384 start with a box that stays put and 579 are
+  3640 sis-67 sequences, 2397 start with a box that stays put and 567 are
   unclear.
 - The spread comes from wide boxes: under 0.03 wide every estimate is right
   (5 of 5); over 0.06, bottom-centre is right 3 times of 10, the stable edge 6

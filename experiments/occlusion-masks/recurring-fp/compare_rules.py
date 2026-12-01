@@ -120,6 +120,19 @@ def half_removed(boxes, zones, rule, tol):
     return sum(flags) >= len(flags) / 2
 
 
+def main_track(boxes):
+    """The boxes that sit on the detected smoke: the largest group linked by
+    overlap, the one that holds the first box when two are as large. A sequence
+    sometimes jumps to another smoke for a frame or two, and an origin read from
+    both lies between them."""
+    groups = []
+    for box in boxes:
+        linked = [g for g in groups if any(overlap(box, other) > 0 for other in g)]
+        groups = [g for g in groups if all(g is not found for found in linked)]
+        groups.append([b for g in linked for b in g] + [box])
+    return max(groups, key=lambda g: (len(g), any(b is boxes[0] for b in g)))
+
+
 def origin_case(boxes):
     """How the boxes tell where the smoke starts, which is also how far to
     trust it: "fixed" when the box stays put, "left" or "right" when that edge
@@ -247,7 +260,7 @@ def main():
         if frames and seq["pose_id"] in zones:
             group = LABELS.get(seq["is_wildfire"], "none")
             boxes = [b for frame in frames for b in frame]
-            first = [b for frame in frames[:FIRST] for b in frame]
+            first = main_track([b for frame in frames[:FIRST] for b in frame])
             tubes.append((group, boxes, zones[seq["pose_id"]], first))
     poses = {s["pose_id"] for s in data["sequences"]} & set(zones)
     kind = "current masks" if args.masks_as_zones else "hand-set zones"

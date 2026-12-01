@@ -40,7 +40,7 @@ from statistics import median
 import cv2
 import numpy as np
 
-from compare_rules import FIRST, origin
+from compare_rules import FIRST, main_track, origin
 from download_sequences import DATA, real_boxes
 
 # (x, y) around a reference point. Kept tight: a wider x matches real fires.
@@ -149,7 +149,9 @@ def typed_sequences(root, dataset):
                 "started_at": seq["started_at"],
                 "fire": seq["is_wildfire"] == "wildfire_smoke",
                 "industrial": types == {"industrial"},
-                "origin": origin([box for d in first for box in real_boxes(d)]),
+                "origin": origin(
+                    main_track([box for d in first for box in real_boxes(d)])
+                ),
                 "frames": list(dict.fromkeys(frames)),
             }
         )
