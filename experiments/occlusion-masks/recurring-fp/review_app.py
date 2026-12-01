@@ -1,6 +1,7 @@
 """Review smoke origin annotations in the browser.
 
     uv run review_app.py data/origin-batch1     # then open http://127.0.0.1:8766
+    uv run review_app.py data/alert-board --page alert_board.html
 
 The folder holds `annotations.json`, a list of items, and the files they name:
 
@@ -12,7 +13,9 @@ The folder holds `annotations.json`, a list of items, and the files they name:
 - `human`: what the reviewer validated, null until then.
 
 The page only changes `human`. Each validation rewrites `annotations.json`.
-The server listens on this machine only.
+The server listens on this machine only. `--page` serves another page of this
+folder on the same terms: it reads the files of the batch folder and saves its
+state in `annotations.json` (see `alert_board.py`).
 """
 
 import argparse
@@ -27,10 +30,12 @@ SAVED = "/annotations.json"
 
 
 class Handler(SimpleHTTPRequestHandler):
+    page = PAGE
+
     def do_GET(self):
         if self.path != "/":
             return super().do_GET()
-        body = PAGE.read_bytes()
+        body = self.page.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -55,23 +60,32 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
+    def end_headers(self):
+        # A rebuilt batch reuses its file names: never show the earlier image.
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     def log_message(self, format, *args):  # noqa: A002 (name set by the base class)
         pass
 
 
-def make_server(folder, port):
-    handler = partial(Handler, directory=str(folder))
-    return ThreadingHTTPServer(("127.0.0.1", port), handler)
+def make_server(folder, port, page=PAGE):
+    handler = type("PageHandler", (Handler,), {"page": page})
+    return ThreadingHTTPServer(
+        ("127.0.0.1", port), partial(handler, directory=str(folder))
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description="Review origin annotations")
     parser.add_argument("folder", type=Path, help="batch folder")
     parser.add_argument("--port", type=int, default=os.environ.get("PORT", 8766))
+    parser.add_argument("--page", type=Path, default=PAGE, help="page to serve")
     args = parser.parse_args()
     if not (args.folder / SAVED[1:]).exists():
         raise SystemExit(f"No annotations.json in {args.folder}")
-    server = make_server(args.folder, args.port)
+    page = args.page if args.page.exists() else PAGE.with_name(args.page.name)
+    server = make_server(args.folder, args.port, page)
     print(f"http://127.0.0.1:{args.port}  (Ctrl-C to stop)")
     server.serve_forever()
 

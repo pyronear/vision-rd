@@ -45,3 +45,15 @@ def test_one_point_per_emitter_once_the_shift_is_removed():
     assert not match_sources.near(seen, point, match_sources.TOL)
     steady = (seen[0], seen[1] - 5 / 720)
     assert match_sources.near(steady, point, match_sources.TOL)
+
+
+def test_boxes_are_read_back_from_their_red_outline():
+    alert_board = pytest.importorskip("alert_board")
+    frame = np.full((720, 1280, 3), 140, np.uint8)
+    frame[300:340, 600:603] = frame[300:340, 677:680] = (30, 30, 230)  # BGR red
+    frame[300:303, 600:680] = frame[337:340, 600:680] = (30, 30, 230)
+    frame[500:520, 100:120] = (30, 30, 230)  # a red patch is not a box
+    (box,) = alert_board.red_boxes(frame)
+    assert box == pytest.approx(
+        [600 / 1280, 300 / 720, 680 / 1280, 340 / 720], abs=0.002
+    )

@@ -213,6 +213,36 @@ them blind. The reviewer placed an origin on 26 images.
 
 One reviewer, 58 images: these are orders of magnitude, not rates.
 
+## Trying the rule on exported alerts
+
+`alert_board.py` builds a board from the archives the platform exports for a
+sequence (frames with the box drawn in red, read back from the outline), served
+by `review_app.py --page alert_board.html`. Each sequence is cut into groups of
+4 images, as if each were a new alert; a click moves the reference point of a
+sequence and the counts follow.
+
+    uv run --with ultralytics alert_board.py data/alert-board EXPORT.zip ...
+    uv run review_app.py data/alert-board --page alert_board.html
+
+Seven plant and chimney alerts of three cameras, points placed by the
+reviewer (one-off measurement, exports not in the repository):
+
+- 5 of 7 are recognised from their first 4 images at (0.02, 0.005). The two
+  misses are in height only: the computed origin sits 2 to 8 px below the
+  hand-placed point, more than the 3.6 px allowed.
+- Taking the height of the point from the bottom of the boxes of the sequence
+  it was placed on ("snap" on the board), or allowing 0.01 to 0.015 in height,
+  gives 7 of 7 and 68 of 69 groups.
+- A point placed one day matches the same plant three days later once the 4 px
+  vertical shift of the camera is removed. Two chimneys of one view are never
+  taken for each other.
+
+One wildfire of sis-67 cannot be told from a plant: its first 4 images put the
+origin 7 px to the side and 3 px below the point of an industrial smoke seen
+three weeks earlier on the same pose, while that smoke's own groups lie 9 to
+31 px from the point. A point on the plant hides the start of this fire at any
+tolerance that still catches the plant.
+
 ## Results
 
 Counts are sequences that lose at least half of their boxes (all of them for
