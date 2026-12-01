@@ -29,7 +29,7 @@ import cv2
 import numpy as np
 
 from compare_rules import FIRST, main_track, origin, origin_case
-from match_sources import TOL, edges, vertical
+from match_sources import TOL, edges, register, vertical
 
 SAME_POSE = 0.2  # least phase-correlation response between frames of one pose
 VIEW = 0.25  # share of the frame width shown on the board
@@ -83,11 +83,6 @@ def read_export(archive, folder):
     return {"id": sequence, "camera": camera, "date": date, "frames": found}
 
 
-def response(reference, image):
-    window = cv2.createHanningWindow(reference.shape[::-1], cv2.CV_32F)
-    return cv2.phaseCorrelate(reference, image, window)[1]
-
-
 def main():
     parser = argparse.ArgumentParser(description="Board of exported sequences")
     parser.add_argument("folder", type=Path, help="board folder under data/")
@@ -108,7 +103,7 @@ def main():
             (
                 k
                 for k, (camera, seen) in enumerate(poses)
-                if camera == alert["camera"] and response(seen, first) >= SAME_POSE
+                if camera == alert["camera"] and register(seen, first)[1] >= SAME_POSE
             ),
             len(poses),
         )

@@ -1,6 +1,7 @@
 """Does the origin of a sequence fall on the reference point of its emitter?
 
     uv run --with ultralytics match_sources.py --pyro-dataset PATH
+    uv run --with ultralytics match_sources.py --export EXPORT --datasets sis-67
     uv run --with ultralytics match_sources.py --frames data/laluque/images/pose_225
 
 The method kept for #131: one reference point per emitter, checked by a person.
@@ -13,6 +14,8 @@ which is little against the x tolerance and more than the y tolerance. It is
 measured on each of the first images of the sequence, by phase correlation on
 the land and skyline band. Their median is kept, and trusted when most of them
 lie within AGREE of it: one image that registers elsewhere does not matter.
+An image whose match with the reference is too faint (SAME_VIEW) does not
+count: the camera was reframed and the points of the pose no longer hold.
 A sequence whose shift is not trusted is not matched: the alert goes through.
 
 Nothing says what the true shift is, so the script checks that the measure
@@ -21,8 +24,10 @@ agrees with itself: the shift of a sequence seen from three reference frames
 `--frames` runs that check on a folder with one frame per sequence.
 
 Frames and types (industrial smoke, wildfire) come from the annotated sequences
-of a pyro-dataset checkout. Their pose comes from the API downloads of
-`download_sequences.py`, joined on the alert id.
+of a pyro-dataset checkout, or from a pyro-annotator export (`--export`). Their
+pose and their boxes come from the API downloads of `download_sequences.py`,
+joined on the alert id: the API has the start of the alert, the annotated
+frames often start later.
 
 No reference point has been placed by hand yet. The middle of each group of
 industrial origins of a pose stands in for it, which favours the rule: read the
@@ -48,6 +53,9 @@ TOL = (0.02, 0.005)
 LINK = 0.03  # origins closer than this in x belong to the same emitter
 BAND = (0.34, 0.80)  # rows used to measure the shift: land and skyline, no sky
 AGREE = 1.0  # pixels: most first images of a sequence must be this close
+# Peak of the phase correlation under which two frames are not the same view.
+# Frames of one pose give 0.15 to 0.5, frames of two poses never over 0.06.
+SAME_VIEW = 0.1
 
 
 @cache
@@ -63,20 +71,29 @@ def edges(path):
     )
 
 
+def register(reference, image):
+    """(dx, dy) in pixels by which `image` is moved with respect to `reference`,
+    and how sharp the match is, from 0 to 1."""
+    window = cv2.createHanningWindow(reference.shape[::-1], cv2.CV_32F)
+    return cv2.phaseCorrelate(reference, image, window)
+
+
 def shift(reference, image):
     """(dx, dy) in pixels by which `image` is moved with respect to `reference`."""
-    window = cv2.createHanningWindow(reference.shape[::-1], cv2.CV_32F)
-    moved, _ = cv2.phaseCorrelate(reference, image, window)
-    return moved
+    return register(reference, image)[0]
 
 
 def vertical(reference, images):
     """Vertical shift in pixels of a sequence against a reference frame: the
-    median over its images, trusted when most of them lie within AGREE of it."""
-    moves = [shift(reference, image)[1] for image in images]
-    middle = median(moves)
-    close = sum(abs(move - middle) <= AGREE for move in moves)
-    return middle, close > len(moves) / 2
+    median over its images, trusted when most of them show the view of the
+    reference and lie within AGREE of that median. Images of one sequence look
+    alike, so they agree with each other even on a view that has changed."""
+    found = [register(reference, image) for image in images]
+    middle = median(moved[1] for moved, _ in found)
+    close = sum(
+        abs(moved[1] - middle) <= AGREE and sharp >= SAME_VIEW for moved, sharp in found
+    )
+    return middle, close > len(found) / 2
 
 
 def closure(sequences):
@@ -111,20 +128,16 @@ def emitters(origins):
     return [(((g[0][0] + g[-1][0]) / 2, median(y for _, y in g)), g) for g in groups]
 
 
-def closest_frame(images, moment):
-    """The frame of a pyro-dataset sequence taken nearest to a detection."""
+def closest_frame(frames, moment):
+    """The frame, among (time, path) pairs, taken nearest to a detection."""
     wanted = datetime.fromisoformat(moment)
-
-    def gap(path):  # names end with the time of the frame
-        taken = datetime.strptime(path.stem[-19:], "%Y-%m-%dT%H-%M-%S")
-        return abs((taken - wanted).total_seconds())
-
-    return min(images.glob("*.jpg"), key=gap)
+    return min(frames, key=lambda frame: abs((frame[0] - wanted).total_seconds()))[1]
 
 
-def typed_sequences(root, dataset):
-    """Sequences of an API download that pyro-dataset also holds, as dicts with
-    their pose, label, types, origin and first frames."""
+def pyro_dataset_alerts(root):
+    """{alert id: (types, frames, organisation)} of the sequences of a
+    pyro-dataset checkout, frames as (time, path) pairs. It names no
+    organisation."""
     held = {}
     for meta in root.glob("raw/*/data/*/meta.json"):
         content = json.loads(meta.read_text())
@@ -133,26 +146,69 @@ def typed_sequences(root, dataset):
             for lane in content["lanes"]
             for kind in lane["smoke_types"] or lane["false_positive_types"]
         }
-        held[content["platform_alert_id"]] = (types, meta.parent / "images")
+        frames = [  # names end with the time of the frame
+            (datetime.strptime(path.stem[-19:], "%Y-%m-%dT%H-%M-%S"), path)
+            for path in (meta.parent / "images").glob("*.jpg")
+        ]
+        held[content["platform_alert_id"]] = (types, frames, None)
+    return held
 
+
+def export_alerts(export):
+    """The same for a pyro-annotator export (`make export-alerts`)."""
+    held = {}
+    for line in (export / "manifest.jsonl").read_text().splitlines():
+        alert = json.loads(line)
+        types = {
+            kind
+            for lane in alert["objects"]
+            for kind in lane["smoke_types"] or lane["false_positive_types"]
+        }
+        frames = {
+            frame["image_path"]: datetime.fromisoformat(frame["recorded_at"])
+            for lane in alert["objects"]
+            for frame in lane["frames"]
+        }
+        held[alert["platform_alert_id"]] = (
+            types,
+            [
+                (taken.replace(tzinfo=None), export / path)
+                for path, taken in frames.items()
+            ],
+            alert["organisation_name"],
+        )
+    return held
+
+
+def typed_sequences(held, dataset):
+    """Sequences of an API download that are also annotated, as dicts with their
+    pose, label, origin and first frames. The boxes come from the API, which
+    has the start of the alert; the annotated frames may start later."""
     sequences = json.loads((DATA / dataset / "sequences.json").read_text())
     found = []
     for seq in sequences["sequences"]:
         first = [d for d in seq.get("detections", []) if real_boxes(d)][:FIRST]
-        if seq["id"] not in held or not first:
+        types, frames, organisation = held.get(seq["id"], (set(), [], None))
+        frames = [frame for frame in frames if frame[1].exists()]
+        if not first or not frames or seq["pose_id"] is None:
             continue
-        types, images = held[seq["id"]]
-        frames = [closest_frame(images, d["recorded_at"]) for d in first]
+        nearest = [closest_frame(frames, d["recorded_at"]) for d in first]
         found.append(
             {
+                "group": organisation or dataset,
                 "pose": seq["pose_id"],
                 "started_at": seq["started_at"],
+                # The operator saw the event: the annotator also files under
+                # "wildfire" smokes that the operator called something else.
                 "fire": seq["is_wildfire"] == "wildfire_smoke",
-                "industrial": types == {"industrial"},
+                "smoke": "wildfire" in types,
+                # A sequence the temporal check never validated raised no
+                # alert: no operator saw it, so no point is drawn from it.
+                "industrial": types == {"industrial"} and seq.get("is_validated", True),
                 "origin": origin(
                     main_track([box for d in first for box in real_boxes(d)])
                 ),
-                "frames": list(dict.fromkeys(frames)),
+                "frames": list(dict.fromkeys(nearest)),
             }
         )
     return found
@@ -178,14 +234,21 @@ def report(dataset, sequences):
     # tells nothing either way: it is left out of both sides.
     plants = [s for s in sequences if s["industrial"] and not s["fire"]]
     fires = [s for s in sequences if s["fire"] and not s["industrial"]]
-    points, grouped = {}, []
+    points, grouped, later = {}, [], []
     for pose in {s["pose"] for s in plants}:
         here = [s for s in plants if s["pose"] == pose]
         found = emitters([s["steady"] for s in here])
         points[pose] = [point for point, _ in found]
         repeated = {o for _, group in found if len(group) > 1 for o in group}
         grouped += [s for s in here if s["steady"] in repeated]
+        # Points drawn from the plants themselves favour the rule: the later
+        # half of a pose is also tried on points drawn from its earlier half.
+        here.sort(key=lambda s: s["started_at"])
+        early = [p for p, _ in emitters([s["steady"] for s in here[: len(here) // 2]])]
+        later += [(s, early) for s in here[len(here) // 2 :]] if early else []
     exposed = [s for s in fires if s["pose"] in points]
+    unsure = [s for s in sequences if s["smoke"] and not s["fire"]]
+    unsure = [s for s in unsure if s["pose"] in points]
 
     def matched(seqs, key, tol):
         return sum(
@@ -205,13 +268,22 @@ def report(dataset, sequences):
         print(f"  camera shift in {name}: median {middle:.1f} px, max {largest:.1f}")
     doubted = sum(not s["trusted"] for s in grouped + exposed)
     print(f"  shift not trusted: {doubted} of {len(grouped) + len(exposed)} sequences")
-    print("  tolerance       matched as recorded   y shift removed   fires matched")
-    for tol in (TOL, (0.025, TOL[1]), (0.03, TOL[1])):
+    print(
+        "  tolerance       as recorded   y shift removed   fires   later half", end=""
+    )
+    print("   other wildfire label")
+    for tol in (TOL, (TOL[0], 0.01), (0.025, TOL[1]), (0.03, TOL[1])):
+        held_out = sum(
+            s["trusted"] and any(near(s["steady"], p, tol) for p in early)
+            for s, early in later
+        )
         print(
             f"  {tol[0]:<5} {tol[1]:<8}"
-            f"  {matched(grouped, 'origin', tol):>3} of {len(grouped):<14}"
-            f"{matched(grouped, 'steady', tol):>3} of {len(grouped):<12}"
-            f"{matched(exposed, 'steady', tol):>3} of {len(exposed)}"
+            f"  {matched(grouped, 'origin', tol):>3} of {len(grouped):<8}"
+            f"{matched(grouped, 'steady', tol):>3} of {len(grouped):<11}"
+            f"{matched(exposed, 'steady', tol):>3} of {len(exposed):<5}"
+            f"{held_out:>3} of {len(later):<8}"
+            f"{matched(unsure, 'steady', tol):>3} of {len(unsure)}"
         )
 
 
@@ -244,23 +316,29 @@ def stability(name, poses):
 def main():
     parser = argparse.ArgumentParser(description="Match origins to source points")
     parser.add_argument("--pyro-dataset", type=Path)
+    parser.add_argument("--export", type=Path, help="pyro-annotator export")
     parser.add_argument("--datasets", nargs="+", default=["laluque", "sis-67"])
     parser.add_argument("--frames", type=Path, help="one frame per sequence, by name")
     args = parser.parse_args()
     if args.frames:
         alone = [[frame] for frame in sorted(args.frames.glob("*.jpg"))]
         return stability(args.frames.name, [alone])
-    if not args.pyro_dataset:
-        parser.error("give --pyro-dataset or --frames")
-    for dataset in args.datasets:
-        sequences = typed_sequences(args.pyro_dataset, dataset)
-        kept = [s for s in sequences if s["industrial"] or s["fire"]]
+    if not (args.pyro_dataset or args.export):
+        parser.error("give --pyro-dataset, --export or --frames")
+    held = pyro_dataset_alerts(args.pyro_dataset) if args.pyro_dataset else {}
+    held |= export_alerts(args.export) if args.export else {}
+    # An organisation may be spread over several downloads: its sequences are
+    # put together, as the points of a pose are drawn from all its plants.
+    found = [s for dataset in args.datasets for s in typed_sequences(held, dataset)]
+    for group in sorted({s["group"] for s in found}):
+        sequences = [s for s in found if s["group"] == group]
+        kept = [s for s in sequences if s["industrial"] or s["fire"] or s["smoke"]]
         compensate(kept)
-        report(dataset, kept)
+        report(group, kept)
         poses = {}
         for seq in sorted(sequences, key=lambda s: s["started_at"]):
             poses.setdefault(seq["pose"], []).append(seq["frames"])
-        stability(dataset, [found for found in poses.values() if len(found) >= 8])
+        stability(group, [found for found in poses.values() if len(found) >= 8])
 
 
 if __name__ == "__main__":

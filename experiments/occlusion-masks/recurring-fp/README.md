@@ -24,6 +24,22 @@ detection boxes of the first 4 images (see below). Points are added as needed:
 when false positives keep coming from a place, it gets another point. The
 tolerance stays tight, because a wider one matches real fires.
 
+Where to place a point. The rule compares where a smoke appears, not where it
+is born: every smoke rising from behind a tree line, a ridge or the horizon
+appears at the same pixel, so a point placed there covers a corridor in depth,
+not a site.
+
+- Source visible (the chimney, roof or building the smoke leaves): place the
+  point on it.
+- Source hidden behind trees, relief or the horizon: place no point, or a
+  point that only flags a likely known source and never drops the alert.
+- In doubt, place none: a false positive that comes up costs less than a
+  hidden fire.
+
+This is a human judgement. The check is the count, per point, of matched
+alerts later labelled as fire: a point that catches some is removed. See the
+sis-67 fire under "Trying the rule on exported alerts".
+
 `match_sources.py` measures this on the sequences that pyro-dataset types as
 industrial smoke. No point has been placed by hand yet: the middle of each
 group of industrial origins stands in for it, which favours the rule.
@@ -43,6 +59,49 @@ The 26 sequences form 5 groups on 3 poses of one camera; 8 more industrial
 sequences stand alone and would each need a point. The origins of one plant
 spread over up to 0.043 in x (55 pixels): at 0.02 the misses lie 2 pixels
 outside the zone.
+
+### Replay on the pyro-annotator export
+
+The same measure on every alert finished in pyro-annotator: 1051 alerts of June
+to September 2026 (820 sis-67, 146 sdis-91, 85 sdis-12; export of 2026-12-01).
+Types come from the annotator, boxes from the alert API. The frames of the
+export only serve to measure the camera shift: for 355 of the 729 sis-67
+alerts first compared they start after the alert did, up to four hours later.
+
+```bash
+uv run download_sequences.py --annotated EXPORT   # boxes of the alerts not held yet
+uv run --with ultralytics match_sources.py --export EXPORT --datasets sis-67 annotated
+```
+
+| At (0.02, 0.005), then with 0.01 in y | sis-67 | sdis-91 |
+|---|---|---|
+| Industrial sequences, poses, points | 37, 15, 21 | 9, 6, 8 |
+| Plants matched, points drawn from all of them | 11 then 14 of 20 | 2 of 2 |
+| Later half of each pose, points drawn from its earlier half | 6 then 8 of 14 | 1 of 3 |
+| Fires for the operator, matched | 0 of 42 | 0 of 6 |
+| Wildfire for the annotator only, matched | 1 of 42 | 1 of 8 |
+
+sdis-12 has one industrial sequence: nothing to measure.
+
+- Points are only drawn from sequences the temporal check validated: the
+  others raised no alert, so no operator would have placed a point on them.
+  23 of the 65 sis-67 industrial sequences are in that case. Drawing points
+  from them too matches one fire of 49 (sequence 58659), 7 px from a
+  one-minute sequence that was never shown, both rising from behind the tree
+  line of the horizon.
+- The two sequences that only the annotator calls wildfire show the plume of
+  the industrial alert they match (58297 behind a ridge, 50728 over an
+  industrial zone): the labels disagree, no fire is hidden.
+- 0.01 in y matches no more fire and 3 more plants.
+- Points drawn from the first sightings catch under half of the later ones.
+  Of the 8 sis-67 misses, 6 lie over 50 px, or 10 px in height, from every
+  earlier point: another emitter, which needs its point. 2 miss in height, by
+  4 and 6 px.
+- A pose does not always keep its view. The match between a frame and the
+  reference is sharp (0.15 to 0.5) on one view and never over 0.06 between two
+  poses; under 0.1 the shift is not trusted and the sequence is not matched.
+  This sets aside 3% of the sis-67 sequences and 36% of the sdis-91 ones,
+  whose cameras were reframed under the same pose id.
 
 ### Camera shift
 

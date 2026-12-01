@@ -25,6 +25,9 @@ def test_vertical_shift_is_trusted_when_most_images_agree():
     dy, trusted = match_sources.vertical(scene, [down, down, astray, down])
     assert abs(dy - 4) < 0.5
     assert trusted
+    # Another view: its images agree with each other, not with the reference.
+    other = np.random.default_rng(1).random((120, 320)).astype(np.float32)
+    assert not match_sources.vertical(scene, [other] * 4)[1]
     # Two out of four: nothing says which pair is right.
     assert not match_sources.vertical(scene, [down, down, astray, astray])[1]
     # Seen from any of three references, a sequence gets the same shift.
