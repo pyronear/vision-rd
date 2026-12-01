@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Points de référence</title>
+<style>
+:root {
+  --bg: #f4f4f1; --panel: #ffffff; --text: #1c1c1a; --muted: #66665f;
+  --line: #d8d8d2; --accent: #1f5fd0; --on-accent: #ffffff;
+  --ok: #1a7f37; --bad: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151517; --panel: #1f1f22; --text: #ececea; --muted: #a0a09a;
+    --line: #36363c; --accent: #7fb0ff; --on-accent: #10203a;
+    --ok: #4ac26b; --bad: #ff8a80;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+h1 { font-size: 17px; margin: 0 0 4px; }
+p { margin: 4px 0; color: var(--muted); }
+.layout { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(480px, 1.3fr); gap: 16px; align-items: start; margin-top: 12px; }
+@media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; background: var(--panel); }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+th { font-weight: 600; color: var(--muted); font-size: 12px; }
+tbody tr { cursor: pointer; }
+tbody tr[aria-selected="true"] { background: var(--bg); font-weight: 600; }
+.ok { color: var(--ok); } .bad { color: var(--bad); }
+canvas { display: block; width: 100%; border: 1px solid var(--line); background: #000; cursor: crosshair; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button, .act { padding: 5px 10px; border: 0; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.act { border: 1px solid var(--line); border-radius: 6px; }
+input[type="number"] { width: 76px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: inherit; font: inherit; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#status { color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>Points de référence par alerte</h1>
+<p>Chaque alerte est coupée en groupes de 4 images. Un groupe est reconnu quand son origine calculée tombe dans la zone d'un point de référence de la même pose. Clique sur l'image pour déplacer le point de l'alerte affichée.</p>
+<p id="total"></p>
+<div class="layout">
+  <div class="scroll">
+    <table>
+      <thead><tr>
+        <th>Alerte</th><th>Pose</th><th>Avec son point</th><th>Avec les points des autres alertes</th><th>Écart des 4 premières images</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div>
+    <div class="row"><strong id="title"></strong><span id="status" role="status"></span></div>
+    <canvas id="canvas" width="960" height="540"></canvas>
+    <p>Rectangle jaune : zone du point de cette alerte. Orange : zone du point d'une autre alerte de la pose. Rond bleu : point proposé au départ. Croix vertes : groupes reconnus, rouges : non reconnus. La croix cerclée est celle des 4 premières images.</p>
+    <div class="row"><span>Image</span><span class="seg" id="frames"></span></div>
+    <div class="row">
+      <label>Tolérance en largeur <input type="number" id="tolx" min="0" max="0.1" step="0.005"></label>
+      <label>en hauteur <input type="number" id="toly" min="0" max="0.1" step="0.001"></label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="snap"> Caler la hauteur des points sur le bas des boîtes</label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="on"> Utiliser le point de cette alerte</label>
+      <button class="act" id="reset">Revenir au point proposé</button>
+    </div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const canvas = $("canvas"), ctx = canvas.getContext("2d"), img = new Image();
+let board, state, cur = 0, shot = 0;
+
+// Reference points of the pose of an alert, moved into its frame: a point set
+// on another alert follows the vertical shift of the camera between the two.
+function points(alert, which) {
+  return board.alerts
+    .filter((a) => a.pose === alert.pose && state.points[a.id].on)
+    .filter((a) => which === "all" || (which === "own") === (a.id === alert.id))
+    .map((a) => {
+      const [x, y] = state.points[a.id].point;
+      const base = state.snap ? a.groups[0].bottom : y;
+      return { x, y: base + (a.id === alert.id ? 0 : a.shift[alert.id] ?? 0), own: a.id === alert.id };
+    });
+}
+
+function hit(origin, refs) {
+  const [tx, ty] = state.tolerance;
+  return refs.some((p) => Math.abs(origin[0] - p.x) <= tx + 1e-9 && Math.abs(origin[1] - p.y) <= ty + 1e-9);
+}
+
+function score(alert, which) {
+  const refs = points(alert, which);
+  if (!refs.length) return null;
+  const hits = alert.groups.map((g) => g.trusted && hit(g.origin, refs));
+  return { first: hits[0], count: hits.filter(Boolean).length, total: hits.length };
+}
+
+function cell(result) {
+  const td = document.createElement("td");
+  if (!result) { td.textContent = "–"; return td; }
+  const mark = document.createElement("span");
+  mark.className = result.first ? "ok" : "bad";
+  mark.textContent = result.first ? "reconnue" : "non reconnue";
+  td.append(mark, ` · ${result.count}/${result.total} groupes`);
+  return td;
+}
+
+function render() {
+  const alert = board.alerts[cur], mine = state.points[alert.id];
+  $("rows").replaceChildren(...board.alerts.map((a, i) => {
+    const tr = document.createElement("tr");
+    tr.setAttribute("aria-selected", String(i === cur));
+    tr.onclick = () => { cur = i; shot = 0; load(); };
+    const name = document.createElement("td");
+    name.textContent = `${a.camera} · ${a.date} · ${a.id}`;
+    const pose = document.createElement("td");
+    pose.textContent = String.fromCharCode(65 + a.pose);
+    const gap = document.createElement("td");
+    const [px, py] = state.points[a.id].point, first = a.groups[0];
+    const base = state.snap ? first.bottom : py;
+    gap.textContent = `${Math.round((first.origin[0] - px) * a.size[0])} px en largeur, ` +
+      `${Math.round((first.origin[1] - base) * a.size[1])} px en hauteur`;
+    tr.append(name, pose, cell(score(a, "own")), cell(score(a, "others")), gap);
+    return tr;
+  }));
+  const all = board.alerts.map((a) => score(a, "all")).filter(Boolean);
+  $("total").textContent = `Avec tous les points actifs : ${all.filter((s) => s.first).length} alertes sur ` +
+    `${board.alerts.length} reconnues dès les 4 premières images, ` +
+    `${all.reduce((n, s) => n + s.count, 0)} groupes sur ${board.alerts.reduce((n, a) => n + a.groups.length, 0)}.`;
+
+  $("title").textContent = `${alert.camera} · ${alert.date} · ${alert.id}`;
+  $("frames").replaceChildren(...alert.images.map((image, k) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = image.time;
+    b.setAttribute("aria-pressed", String(k === shot));
+    b.onclick = () => { shot = k; load(); };
+    return b;
+  }));
+  $("tolx").value = state.tolerance[0]; $("toly").value = state.tolerance[1];
+  $("snap").checked = state.snap; $("on").checked = mine.on;
+  draw();
+}
+
+function draw() {
+  if (!img.complete || !img.naturalWidth) return;
+  const alert = board.alerts[cur], [x0, y0, view] = alert.region, [tx, ty] = state.tolerance;
+  const px = (x) => (x - x0) / view * canvas.width, py = (y) => (y - y0) / view * canvas.height;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const refs = points(alert, "all");
+  for (const p of refs) {
+    ctx.strokeStyle = p.own ? "#ffdc00" : "#ff9a3c"; ctx.lineWidth = 3;
+    ctx.strokeRect(px(p.x - tx), py(p.y - ty), px(p.x + tx) - px(p.x - tx), py(p.y + ty) - py(p.y - ty));
+    ctx.beginPath(); ctx.arc(px(p.x), py(p.y), 4, 0, 7); ctx.stroke();
+  }
+  ctx.strokeStyle = "#4db8ff"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(px(alert.proposed[0]), py(alert.proposed[1]), 9, 0, 7); ctx.stroke();
+  alert.groups.forEach((g, k) => {
+    const x = px(g.origin[0]), y = py(g.origin[1]);
+    ctx.strokeStyle = g.trusted && hit(g.origin, refs) ? "#35e04a" : "#ff5a4d"; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      ctx.moveTo(x + 5 * dx, y + 5 * dy); ctx.lineTo(x + 18 * dx, y + 18 * dy);
+    }
+    ctx.stroke();
+    if (k === 0) { ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 24, 0, 7); ctx.stroke(); }
+  });
+}
+
+function load() { img.src = board.alerts[cur].images[shot].file; render(); }
+
+async function save() {
+  render();
+  try {
+    const response = await fetch("/annotations.json", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(state, null, 1) });
+    if (!response.ok) throw new Error(response.status);
+    $("status").textContent = "Enregistré";
+  } catch (error) {
+    $("status").textContent = `Non enregistré (${error.message}). Le serveur tourne-t-il ?`;
+  }
+}
+
+canvas.onclick = (event) => {
+  const alert = board.alerts[cur], [x0, y0, view] = alert.region, box = canvas.getBoundingClientRect();
+  const x = x0 + (event.clientX - box.left) / box.width * view;
+  const y = y0 + (event.clientY - box.top) / box.height * view;
+  state.points[alert.id].point = [x, y].map((v) => Math.round(v * 1e4) / 1e4);
+  save();
+};
+img.onload = draw;
+$("tolx").onchange = $("toly").onchange = () => {
+  const values = [Number($("tolx").value), Number($("toly").value)];
+  if (values.every((v) => Number.isFinite(v) && v >= 0)) state.tolerance = values;
+  save();
+};
+$("snap").onchange = () => { state.snap = $("snap").checked; save(); };
+$("on").onchange = () => { state.points[board.alerts[cur].id].on = $("on").checked; save(); };
+$("reset").onclick = () => {
+  const alert = board.alerts[cur];
+  state.points[alert.id].point = [...alert.proposed];
+  save();
+};
+Promise.all(["board.json", "annotations.json"].map((file) =>
+  fetch(file, { cache: "no-store" }).then((r) => r.json()))).then(([b, s]) => { board = b; state = s; load(); });
+</script>
+</body>
+</html>
