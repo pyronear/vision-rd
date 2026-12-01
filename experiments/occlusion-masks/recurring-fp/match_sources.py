@@ -16,6 +16,8 @@ the land and skyline band. Their median is kept, and trusted when most of them
 lie within AGREE of it: one image that registers elsewhere does not matter.
 An image whose match with the reference is too faint (SAME_VIEW) does not
 count: the camera was reframed and the points of the pose no longer hold.
+Nor does an image whose left and right halves give different shifts (LEVEL):
+it is rotated against the reference and one shift is only right at its centre.
 A sequence whose shift is not trusted is not matched: the alert goes through.
 
 Nothing says what the true shift is, so the script checks that the measure
@@ -56,6 +58,12 @@ AGREE = 1.0  # pixels: most first images of a sequence must be this close
 # Peak of the phase correlation under which two frames are not the same view.
 # Frames of one pose give 0.15 to 0.5, frames of two poses never over 0.06.
 SAME_VIEW = 0.1
+# Pixels by which the shifts of the left and right halves of a frame may
+# differ. A frame rotated against its reference passes every other check with
+# a shift that is only right at its centre. On a year of SDIS 77 frames the
+# halves differ by over 2 px on 2 of 431 pairs of 36 poses, and by 3.6 to
+# 6.5 px on 24 of 56 pairs of the 5 poses whose view was rotated.
+LEVEL = 2.0
 
 
 @cache
@@ -83,15 +91,41 @@ def shift(reference, image):
     return register(reference, image)[0]
 
 
+def halves(reference, image):
+    """Vertical shift of the left half of a frame minus that of its right half,
+    in pixels, and the fainter of the two matches."""
+    middle = reference.shape[1] // 2
+    found = [
+        register(
+            np.ascontiguousarray(reference[:, part]),
+            np.ascontiguousarray(image[:, part]),
+        )
+        for part in (slice(None, middle), slice(middle, None))
+    ]
+    (left, right), sharp = [moved[1] for moved, _ in found], [s for _, s in found]
+    return left - right, min(sharp)
+
+
+def level(reference, image):
+    """Whether one shift holds across the frame: both halves show the view of
+    the reference and move by the same height."""
+    gap, sharp = halves(reference, image)
+    return sharp >= SAME_VIEW and abs(gap) <= LEVEL
+
+
 def vertical(reference, images):
     """Vertical shift in pixels of a sequence against a reference frame: the
     median over its images, trusted when most of them show the view of the
-    reference and lie within AGREE of that median. Images of one sequence look
-    alike, so they agree with each other even on a view that has changed."""
+    reference, lie within AGREE of that median and are level with it. Images
+    of one sequence look alike, so they agree with each other even on a view
+    that has changed."""
     found = [register(reference, image) for image in images]
     middle = median(moved[1] for moved, _ in found)
     close = sum(
-        abs(moved[1] - middle) <= AGREE and sharp >= SAME_VIEW for moved, sharp in found
+        abs(moved[1] - middle) <= AGREE
+        and sharp >= SAME_VIEW
+        and level(reference, image)
+        for (moved, sharp), image in zip(found, images, strict=True)
     )
     return middle, close > len(found) / 2
 

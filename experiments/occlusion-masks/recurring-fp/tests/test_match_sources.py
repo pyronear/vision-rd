@@ -28,6 +28,16 @@ def test_vertical_shift_is_trusted_when_most_images_agree():
     # Another view: its images agree with each other, not with the reference.
     other = np.random.default_rng(1).random((120, 320)).astype(np.float32)
     assert not match_sources.vertical(scene, [other] * 4)[1]
+    # A frame rotated by half a degree: one shift is only right at its centre.
+    cv2 = pytest.importorskip("cv2")
+    wide = np.random.default_rng(2).random((200, 1280)).astype(np.float32)
+    wide = cv2.GaussianBlur(wide, (0, 0), 3)
+    turn = cv2.getRotationMatrix2D((640, 100), 0.5, 1)
+    tilted = cv2.warpAffine(wide, turn, (1280, 200), borderMode=cv2.BORDER_REFLECT)
+    gap, sharp = match_sources.halves(wide, tilted)
+    assert sharp >= match_sources.SAME_VIEW and 4 < abs(gap) < 7  # 5.6 px expected
+    assert not match_sources.vertical(wide, [tilted] * 4)[1]
+    assert match_sources.vertical(wide, [np.roll(wide, 3, axis=0)] * 4)[1]
     # Two out of four: nothing says which pair is right.
     assert not match_sources.vertical(scene, [down, down, astray, astray])[1]
     # Seen from any of three references, a sequence gets the same shift.
@@ -60,3 +70,21 @@ def test_boxes_are_read_back_from_their_red_outline():
     assert box == pytest.approx(
         [600 / 1280, 300 / 720, 680 / 1280, 340 / 720], abs=0.002
     )
+
+
+def test_frames_of_a_pose_are_registered_on_its_most_recent_one(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    reference_age = pytest.importorskip("reference_age")
+    scene = np.random.default_rng(0).integers(0, 255, (240, 320, 3), np.uint8)
+    scene[..., 1] //= 3  # coloured: a daylight frame
+    for day, move in ((1, 4), (2, 0), (3, 0)):  # day 1 sits 4 px lower
+        images = tmp_path / "pose-7" / f"2026-01-0{day}T10-00-00_cam-90_sequence-{day}"
+        (images / "images").mkdir(parents=True)
+        frame = np.roll(scene, move, axis=0)
+        cv2.imwrite(str(images / "images" / "frame.png"), frame)
+        (images / "images" / "frame.png").rename(images / "images" / "frame.jpg")
+    first, second = reference_age.measure(tmp_path / "pose-7")
+    assert round(first["age"]) == 2 and round(second["age"]) == 1
+    assert abs(first["dy"] - 4) < 0.5 and abs(second["dy"]) < 0.5
+    assert first["sharp"] >= reference_age.SAME_VIEW
+    assert abs(second["step"] + 4) < 0.5  # from day 1 to day 2, 4 px back up

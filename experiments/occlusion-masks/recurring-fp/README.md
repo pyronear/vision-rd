@@ -60,6 +60,77 @@ sequences stand alone and would each need a point. The origins of one plant
 spread over up to 0.043 in x (55 pixels): at 0.02 the misses lie 2 pixels
 outside the zone.
 
+### How long a reference image stays usable
+
+`reference_age.py` registers one frame per sequence on the most recent daylight
+frame of its pose, over a year of SDIS 77 sequences (April 2025 to April 2026,
+8 PTZ cameras, 41 poses of 30 sequences or more, 7,988 frames). A registration
+counts when its match is sharp enough (`SAME_VIEW`). The true shift is not
+known: each one is checked against the detour through the previous frame of
+the pose.
+
+```bash
+uv run --with ultralytics reference_age.py EXPORT/sdis-77 --checked
+```
+
+| Age of the frame | Registered | Registered and level | Detour within 1 px |
+|---|---|---|---|
+| under 7 days | 96% of 397 | 96% | 100% |
+| 7 to 30 days | 98% of 990 | 98% | 100% |
+| 30 to 90 days | 98% of 1459 | 96% | 99% |
+| 90 to 180 days | 97% of 2039 | 90% | 100% |
+| 180 to 400 days | 90% of 2971 | 74% | 98% |
+
+"Level" is the check added after the review below: the left and right halves
+of the frame give the same shift within 2 px. With it a reference keeps 96%
+of the frames or more for three months, 90% up to six, and 74% beyond: 588 of
+the 7443 registered frames have halves over 2 px apart, most of them on 4
+poses that fall under 50%. 29 poses of 41 stay at 90% or more.
+
+- "Registered" is what the measure declares, so a sample was checked with
+  another one, the median move of ORB keypoints (one-off, not in the script).
+  On 239 of 492 registered frames drawn at random where the keypoints give a
+  clean answer, the two agree within 1 px 97% of the time and never differ by
+  more than 2.5 px, shifts over 10 px included (13 of 13). On 82 refused
+  frames the keypoints give no clean answer either.
+- Neither measure is the truth: the above is an agreement. The one truth at
+  hand is a move made on purpose (one-off). 410 registered frames were moved by
+  a known amount (up to 25 px in height, 10 in width) and stored again as JPEG:
+  the measured shift follows within 1 px for 409 of them (median error
+  0.05 px, bias -0.02 px); the last one is off by 4.2 px, at the limit of
+  `SAME_VIEW`. The shift between two real days has no truth without landmarks
+  placed by hand.
+- One shift for the whole frame is not always right. Registered apart, the
+  left and right halves of the sampled frames differ by more than 3.6 px on
+  24 of 487 pairs (up to 6.5 px), all on 5 of the 41 poses and always the same
+  way round on a pose: the frame is slightly rotated against its reference.
+  The other 36 poses have no such pair. Every check above passes on these
+  pairs, and the keypoints give no clean answer on any of them. The rule
+  therefore only trusts a shift when both halves agree within 2 px (`LEVEL`).
+- A reference does not wear out with the seasons: the frames of April 2025,
+  a year older than it, register at 100%. The time of day does not matter
+  either (95 to 96% whatever the gap in hours).
+- What fails is local. May and June 2025 fall to 91% and 78% on five poses of
+  two cameras whose frames register on each other but not on the reference:
+  the view was different for a while. 30 poses of 41 are at 95% or more, one
+  is under 80%.
+- The reference must be vetted. Taken blindly, the most recent frame gives 93%
+  and loses two poses: one camera pointed too high at dusk (0% of 208), one
+  frame with drops on the lens (22% of 108). Asking the reference to register
+  on the frame before it (`--checked`) repairs the first pose (84%), not the
+  second.
+- 34% of the registered frames sit more than 3.6 px away in height (median
+  1.5 px): on these cameras the 0.005 tolerance cannot hold without the
+  correction. In width the 95th percentile is 8.7 px, under the tolerance.
+- Dawn and dusk are no worse than full daylight: 95% within an hour of
+  sunrise, 96% in the last hour before sunset, 94% in the hour after it.
+- Night frames register on a daylight reference 36% of the time (132 frames).
+  Cameras are not meant to capture at night, so this is left aside.
+
+This is one organisation, and frames taken when an alert was raised. The pose
+study of PR #164 registers 75% of its frames, with another measure (ECC on the
+terrain only, correlation of 0.5 or more) and another period.
+
 ### Replay on the pyro-annotator export
 
 The same measure on every alert finished in pyro-annotator: 1051 alerts of June
@@ -76,7 +147,7 @@ uv run --with ultralytics match_sources.py --export EXPORT --datasets sis-67 ann
 | At (0.02, 0.005), then with 0.01 in y | sis-67 | sdis-91 |
 |---|---|---|
 | Industrial sequences, poses, points | 37, 15, 21 | 9, 6, 8 |
-| Plants matched, points drawn from all of them | 11 then 14 of 20 | 2 of 2 |
+| Plants matched, points drawn from all of them | 9 then 12 of 20 | 2 of 2 |
 | Later half of each pose, points drawn from its earlier half | 6 then 8 of 14 | 1 of 3 |
 | Fires for the operator, matched | 0 of 42 | 0 of 6 |
 | Wildfire for the annotator only, matched | 1 of 42 | 1 of 8 |
@@ -102,6 +173,11 @@ sdis-12 has one industrial sequence: nothing to measure.
   poses; under 0.1 the shift is not trusted and the sequence is not matched.
   This sets aside 3% of the sis-67 sequences and 36% of the sdis-91 ones,
   whose cameras were reframed under the same pose id.
+- Nor is a frame always level with its reference (see above): the shift is
+  only trusted when the left and right halves of the frame give the same one
+  within 2 px. This sets aside another 11% of the sis-67 sequences (63 with
+  halves 2 to 7 px apart, 19 with a half too faint to tell) and 5% of the
+  sdis-91 ones. It costs 2 plants of 20 and hides no more fire.
 
 ### Camera shift
 
