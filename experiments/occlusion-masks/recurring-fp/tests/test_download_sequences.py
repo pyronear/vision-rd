@@ -1,4 +1,5 @@
 import json
+import urllib.error
 
 import download_sequences
 from download_sequences import recurring
@@ -141,3 +142,24 @@ def test_an_alert_brings_its_sequence_first_frames_and_pose_image(
     assert frame["scores"] == [0.5]
     assert download_sequences.real_boxes(frame, min_score=0.4) == frame["boxes"]
     assert download_sequences.real_boxes(frame, min_score=0.6) == []
+
+
+def test_listed_sequences_skip_those_held_and_those_refused(tmp_path, monkeypatch):
+    raw = tmp_path / "sequences.json"
+    raw.write_text(json.dumps({"masks": {}, "sequences": [{"id": 1}]}))
+    asked = []
+
+    def fake_call(path, token=None, **params):
+        asked.append(path)
+        if path == "/sequences/2":
+            raise urllib.error.HTTPError(path, 403, "Forbidden", None, None)
+        return {"id": 3, "pose_id": 7}
+
+    monkeypatch.setattr(download_sequences, "login", lambda: "token")
+    monkeypatch.setattr(download_sequences, "call", fake_call)
+    monkeypatch.setattr(download_sequences, "detections_of", lambda token, i: [])
+    download_sequences.download_listed(tmp_path, [1, 2, 3])
+
+    assert asked == ["/sequences/2", "/sequences/3"]
+    saved = json.loads(raw.read_text())["sequences"]
+    assert saved == [{"id": 1}, {"id": 3, "pose_id": 7, "detections": []}]

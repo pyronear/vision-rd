@@ -7,6 +7,7 @@ ones that look like a recurring false positive (same place, several days).
     uv run download_sequences.py --dataset sis-67 --images-of 44869 69017
     uv run download_sequences.py --dataset sis-67 --context --images-of 44869
     uv run download_sequences.py --alerts 57493 57494  # by platform alert number
+    uv run download_sequences.py --annotated EXPORT   # boxes of annotated alerts
 
 Credentials come from PYRO_API_LOGIN / PYRO_API_PASSWORD or an interactive prompt.
 Each dataset has its folder under data/. The download is saved as it goes and
@@ -20,6 +21,7 @@ import getpass
 import json
 import os
 import random
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -301,6 +303,36 @@ def download_alerts(folder, alerts):
     print(f"-> {folder}")
 
 
+def download_listed(folder, ids):
+    """Add to the dataset the sequences of given ids with their boxes and no
+    image: enough to tell where each alert started. Sequences the login cannot
+    read (another organisation, or deleted) are counted and left out."""
+    token = login()
+    raw = folder / "sequences.json"
+    data = {"masks": {}, "sequences": []}
+    if raw.exists():
+        data = json.loads(raw.read_text())
+    todo = sorted(set(ids) - {s["id"] for s in data["sequences"]})
+    refused = 0
+    try:
+        for count, sequence_id in enumerate(todo, 1):
+            try:
+                seq = call(f"/sequences/{sequence_id}", token)
+            except urllib.error.HTTPError as error:
+                if error.code not in (403, 404):
+                    raise
+                refused += 1
+                continue
+            seq["detections"] = detections_of(token, sequence_id)
+            data["sequences"].append(seq)
+            print(f"\rsequences: {count}/{len(todo)}", end="", flush=True)
+    except OSError as error:  # network errors, and HTTP 401 once the token expires
+        print(f"\nStopped: {error}. Run the same command again to resume.")
+    folder.mkdir(parents=True, exist_ok=True)
+    raw.write_text(json.dumps(data))
+    print(f"\n{len(data['sequences'])} sequences held, {refused} refused -> {folder}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Recurring false positive candidates")
     parser.add_argument("--camera", default="", help="camera name contains")
@@ -313,7 +345,18 @@ def main():
     parser.add_argument("--images-of", type=int, nargs="+", metavar="SEQUENCE_ID")
     parser.add_argument("--context", action="store_true", help="first and last too")
     parser.add_argument("--alerts", type=int, nargs="+", metavar="ALERT_ID")
+    parser.add_argument("--annotated", type=Path, help="pyro-annotator export")
     args = parser.parse_args()
+    if args.annotated:
+        # The alert id of the annotator is the sequence id of the platform.
+        lines = (args.annotated / "manifest.jsonl").read_text().splitlines()
+        wanted = {json.loads(line)["platform_alert_id"] for line in lines}
+        held = {
+            seq["id"]
+            for other in DATA.glob("*/sequences.json")
+            for seq in json.loads(other.read_text())["sequences"]
+        }
+        return download_listed(DATA / (args.dataset or "annotated"), wanted - held)
     if args.alerts:
         return download_alerts(DATA / (args.dataset or "alerts"), args.alerts)
     folder = DATA / (args.dataset or args.camera or "all")
