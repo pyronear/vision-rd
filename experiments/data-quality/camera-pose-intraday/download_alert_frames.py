@@ -1,6 +1,7 @@
 """Download one frame per alert sequence of some cameras, plus each pose's reference image.
 
     python3 download_alert_frames.py --cameras 161 162 --days 365 --out data/alerts
+    python3 download_alert_frames.py --all-cameras --every 14 --days 400 --out data/alerts_all
 
 Credentials: PYRO_API_LOGIN / PYRO_API_PASSWORD, else an interactive prompt.
 Resumable: frames already on disk are skipped, the token is renewed on HTTP 401.
@@ -65,15 +66,27 @@ def middle_frame(api, seq_id):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--cameras", type=int, nargs="+", required=True)
+    p.add_argument("--cameras", type=int, nargs="*", default=[])
+    p.add_argument("--names", nargs="*", default=[], help="camera name substrings")
     p.add_argument("--days", type=int, default=365)
+    p.add_argument("--all-cameras", action="store_true", help="every camera the login sees")
+    p.add_argument("--every", type=int, default=0, help="keep one sequence per pose every N days")
     p.add_argument("--out", type=Path, default=Path("data/alerts"))
     a = p.parse_args()
     api, cams = Api(), set(a.cameras)
+    if a.names or a.all_cameras:
+        listed = api.get("/cameras/")
+        if a.all_cameras:
+            cams |= {c["id"] for c in listed}
+        cams |= {c["id"] for c in listed if any(n in c["name"] for n in a.names)}
+        print("Cameras:", ", ".join(c["name"] for c in listed if c["id"] in cams))
+    if not cams:
+        raise SystemExit("No camera selected")
     a.out.mkdir(parents=True, exist_ok=True)
 
-    seqs = []
-    for back in range(a.days):
+    listing = a.out / "sequences.json"  # the listing is slow: kept for a resumed run
+    seqs = json.loads(listing.read_text()) if listing.exists() else []
+    for back in range(0 if seqs else a.days):
         day = (date.today() - timedelta(days=back)).isoformat()
         offset = 0
         while True:
@@ -84,11 +97,30 @@ def main():
             offset += 100
         print(f"\r{day}: {len(seqs)} sequences", end="", flush=True)
     print()
+    listing.write_text(json.dumps(seqs))
+    if a.every:  # per pose, N-day window and 6 h slot (night, morning, midday, evening UTC)
+        best = {}
+        for s in seqs:
+            hour = int(s["started_at"][11:13])
+            slot = (hour + 3) // 6 % 4  # 0: 21-03, 1: 03-09, 2: 09-15, 3: 15-21
+            k = (s["pose_id"], date.fromisoformat(s["started_at"][:10]).toordinal() // a.every, slot)
+            off = abs((hour + 3) % 6 - 3)  # distance to the slot centre
+            if k not in best or off < best[k][0]:
+                best[k] = (off, s)
+        seqs = [s for _, s in best.values()]
+        print(f"{len(seqs)} sequences after one per pose, {a.every} days and time slot")
 
     for pose in {s["pose_id"] for s in seqs} - {None}:
         ref = a.out / f"pose_{pose}" / "reference.jpg"
-        url = api.get(f"/poses/{pose}").get("image_url")
-        if url and not ref.exists():
+        if ref.exists():
+            continue
+        try:
+            url = api.get(f"/poses/{pose}").get("image_url")
+        except urllib.error.HTTPError as e:  # pose deleted since: no reference image
+            if e.code != 404:
+                raise
+            continue
+        if url:
             ref.parent.mkdir(parents=True, exist_ok=True)
             urllib.request.urlretrieve(url, ref)
 

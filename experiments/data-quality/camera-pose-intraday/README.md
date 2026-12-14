@@ -85,19 +85,49 @@ Other findings: camera-level tilt states shared by all poses (161: +7 → 0 → 
 0 → −10 px and back), like #164; snow-valley camera 172 poses 609–612 sat −54 to −387 px
 off their API image until 2026-10-28, when presets were redefined under the same pose ids.
 
+### One reference all year? (all cameras, 13 months)
+
+`download_alert_frames.py --all-cameras --every 30 --days 400` keeps at most one alert
+per pose, month and 6 h slot (night 21–03, morning 03–09, midday 09–15, evening 15–21 UTC):
+6,657 frames, 2025-11 → 2026-12. `analyze_seasons.py` registers each frame against the API
+pose image and against one frame per (month, slot) of the same pose, never against itself.
+233 poses with ≥ 12 frames, 5,931 frames scored. Results: `data/seasons_report/`.
+
+| Reference | Valid, all frames | Median pose | 25th pct pose |
+| --- | ---: | ---: | ---: |
+| API pose image only | 65 % | 73 % | 28 % |
+| Best single reference (chosen afterwards) | – | 90 % | 73 % |
+| API image + one reference per earlier month | 88 % | 90 % | 79 % |
+
+Same slot, validity vs month gap between reference and frame: 82 % (1 month), 71 % (3),
+63 % (6), 72 % (9), 76 % (12). It is a seasonal cycle: a reference from the same season a
+year earlier works almost as well as last month's. Same month, a daytime reference
+registers 66–74 % of other daytime slots but 33–52 % of night frames (few night alerts).
+
+Chaining monthly midday references back to the API image, compared with direct
+registration (n = 979): median error 0.10 px after 1–3 months, 0.41 px after 10–13,
+max 3.9 px. Refreshing the reference does not make the masks drift.
+
+Limits: valid means cc ≥ 0.5, not a checked offset; references come from alerts, which
+are sparse at night; the 12 % left mixes first months (no earlier reference), redefined
+poses and nights.
+
 ### Proposed production design
 
 1. **Anchor**: the API pose image, on which occlusion masks are drawn. All offsets are
    expressed against it; it is never replaced automatically.
-2. **Bank per pose on the Pi**: gradient images (half res) with their offset to the anchor,
-   starting with the anchor alone, capped at ~20 (drop the least used).
-3. **Grow the bank from patrol frames** (e.g. one per pose per hour, day and night): cc ≥ 0.7
-   against the bank → nothing to do; 0.5–0.7 → add with the chained offset; < 0.5 → never add.
-4. **On a detection**: register against the bank (last successful reference first, then the
-   closest time of day, stop at cc ≥ 0.7) and shift the mask by (dx, dy). ~115 ms per
-   registration on the Pi.
-5. **Guards**: apply only if cc ≥ 0.5, |offset| < ~60 px and consistent with the previous one;
-   otherwise no shift, and log it.
+2. **Bank per pose on the Pi**: gradient images (half res) with their offset to the anchor:
+   the anchor, one midday reference per month kept for a year (seasons come back), and a
+   few night references. About 15 images per pose.
+3. **Refresh from patrol frames**: once a month per pose, a midday patrol frame that
+   registers on the bank with cc ≥ 0.5 joins it with the chained offset (night the same
+   way, bridged through dusk); a frame that registers nowhere never joins.
+4. **On a detection**: register against the latest reference, then the same-season one a
+   year earlier and the closest time of day; keep the best, stop at cc ≥ 0.7; shift the
+   mask by (dx, dy). ~115 ms per registration on the Pi.
+5. **Guards**: apply only if cc ≥ 0.5 and the offset is consistent with the previous one;
+   whatever its size (a redefined pose −387 px off still registers); otherwise no shift,
+   and log it.
 6. **Preset change alarm**: offset to the anchor > ~20 px for more than a day, or nothing
    registers → redo the pose image and its masks.
 7. **Rollout**: shadow mode first on these two sites (compute and report dx, dy, cc without

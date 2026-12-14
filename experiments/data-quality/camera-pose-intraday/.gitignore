@@ -1,2 +1,5 @@
 data/alerts/
+data/alerts_sdis77/
+data/alerts_all/
+data/seasons_report/registrations.csv
 __pycache__/
