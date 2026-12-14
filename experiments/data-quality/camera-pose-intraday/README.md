@@ -41,9 +41,67 @@ Snow Valley could not be measured: its USB key is not enumerated by the kernel
 - **Pan stops at ±5 px on camera 01** (same ±5–6 px bimodal stops as #164): ~10–20 times a day,
   the 4 poses land 5 px off together (pose 0: +5 px, pose 1: −5.5 px), for one to a few
   patrol cycles, then come back. Purely horizontal.
-- **Camera 02 pose 0** shows scattered horizontal outliers up to −15 px (65 on 12-11 morning),
-  one frame at a time and only on this pose, with lower correlation (cc 0.65–0.72 vs 0.8).
-  More likely moving content in the crop than camera motion; not checked visually.
+- **Camera 02 pose 0** lands −13 to −15 px off horizontally on scattered patrols (65 frames
+  on 12-11 morning), only on this pose. Checked visually: the whole scene is shifted, so this
+  is real camera motion, not moving content (cc 0.91 on 12-11 09:15; lower at dusk).
 - Camera 02 poses 1–3 have no step > 5 px over the 3 days.
+- **Not the hourly autofocus**: the engine's hourly focus search stops the patrol ~93 s
+  (visible as gaps); none of the 47 offset episodes starts right after one. An affine
+  registration of offset frames gives scale 1.0000–1.0003 and rotation < 0.08°: pure pan.
+- **Half resolution costs nothing** (`compare_scale_on_pi.py`, 327 sampled frames run locally):
+  |half − full| median 0.03 px, p95 0.17 px, max 0.45 px, same validity; full res is 2.5× slower.
 
 Figures and tables: `data/report/` (`summary.md`, `per_series_day.csv`, `timelines.png`).
+
+## Which reference in production? (alert frames, Sep–Dec 2026)
+
+`download_alert_frames.py` fetches one frame per alert sequence (middle frame with a box)
+and each pose's API image; `analyze_references.py` registers them in time order with
+several references. Cameras 161/162 (north-limburg) and 171/172 (snow-valley),
+2026-09-10 → 12-14: 1,937 frames, 23 poses, 21 % at night.
+
+```bash
+python3 download_alert_frames.py --cameras 161 162 171 172 --days 365 --out data/alerts
+uv run --no-project --with opencv-python-headless --with numpy --with pandas --with tabulate \
+    python analyze_references.py data/alerts data/alerts_report
+```
+
+| Reference | Valid, day | Valid, night |
+| --- | ---: | ---: |
+| API pose image only | 73 % | 22 % |
+| Bank of references per pose (4–40 images) | 98 % | 96 % |
+
+Random pairs of frames of a pose: valid 89 % under 1 day apart, 76 % at 1–7 days, 70 % at
+7–30 days, 51 % at 30–90 days; 84 % under 1 h apart in time of day, 48 % at 6 h or more.
+Season and lighting break registration much faster than the cameras move.
+
+Bank offsets agree with direct API-image registration (both valid, per-pose constant
+removed, n = 739): median 0.15 px, p95 1.4 px; 15 % of camera 172 frames differ by > 3 px.
+In this experiment a frame that registers nowhere joins the bank with offset 0, which
+likely explains part of that; production should never add such a frame. Night offsets
+have no ground truth here.
+
+Other findings: camera-level tilt states shared by all poses (161: +7 → 0 → +5 px, 162:
+0 → −10 px and back), like #164; snow-valley camera 172 poses 609–612 sat −54 to −387 px
+off their API image until 2026-10-28, when presets were redefined under the same pose ids.
+
+### Proposed production design
+
+1. **Anchor**: the API pose image, on which occlusion masks are drawn. All offsets are
+   expressed against it; it is never replaced automatically.
+2. **Bank per pose on the Pi**: gradient images (half res) with their offset to the anchor,
+   starting with the anchor alone, capped at ~20 (drop the least used).
+3. **Grow the bank from patrol frames** (e.g. one per pose per hour, day and night): cc ≥ 0.7
+   against the bank → nothing to do; 0.5–0.7 → add with the chained offset; < 0.5 → never add.
+4. **On a detection**: register against the bank (last successful reference first, then the
+   closest time of day, stop at cc ≥ 0.7) and shift the mask by (dx, dy). ~115 ms per
+   registration on the Pi.
+5. **Guards**: apply only if cc ≥ 0.5, |offset| < ~60 px and consistent with the previous one;
+   otherwise no shift, and log it.
+6. **Preset change alarm**: offset to the anchor > ~20 px for more than a day, or nothing
+   registers → redo the pose image and its masks.
+7. **Rollout**: shadow mode first on these two sites (compute and report dx, dy, cc without
+   touching masks), then enable.
+
+Still to check: night offsets by eye, bank lookup time on the Pi with 20 references,
+backlit cloudy skylines (#164).
