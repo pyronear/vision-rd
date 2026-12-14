@@ -2,4 +2,5 @@ data/alerts/
 data/alerts_sdis77/
 data/alerts_all/
 data/seasons_report/registrations.csv
+data/seasons_report/rolling.csv
 __pycache__/

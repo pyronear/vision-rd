@@ -112,6 +112,25 @@ Limits: valid means cc ≥ 0.5, not a checked offset; references come from alert
 are sparse at night; the 12 % left mixes first months (no earlier reference), redefined
 poses and nights.
 
+### A rolling reference does not work
+
+`simulate_rolling.py`: start from the API pose image; each frame is registered against the
+current reference (corrected if cc ≥ 0.5) and replaces it when cc ≥ an update threshold,
+offsets chained. Error vs direct registration to the API image (cc ≥ 0.7).
+
+| Update threshold | All cameras, year: valid | error p95 | Limburg dense: valid | error p95 | > 3 px |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| never (API only) | 65 % | 0 px | 58 % | 0 px | 0 % |
+| cc ≥ 0.8 | 64 % | 0.5 px | 58 % | 1.7 px | 1 % |
+| cc ≥ 0.7 | 62 % | 1.1 px | 58 % | 5.9 px | 13 % |
+| cc ≥ 0.5 | 64 % | 2.1 px | 71 % | 13.8 px | 23 % |
+
+A high threshold almost never updates and gains nothing; a low one gains a little and
+accumulates error (64 updates per pose on dense data). One reference cannot follow
+alternating conditions (day/night, seasons): night stays at 0–10 %. The bank (88 %,
+0.4 px after a year) wins because each reference is few hops from the anchor and old
+references are reused. Tables: `data/seasons_report/rolling.md`, `rolling_limburg.md`.
+
 ### Proposed production design
 
 1. **Anchor**: the API pose image, on which occlusion masks are drawn. All offsets are
