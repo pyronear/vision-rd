@@ -166,6 +166,28 @@ model (U²-Netp, MIT), and 0 to 15 % removed at the bottom ([crop.md](data/seaso
 - The sky model takes 50 ms per image on a laptop, once per anchor. It places the skyline below 60 % of the
   height on 22 of 252 API images (night, fog): the fixed cut is kept there.
 
+### Does the bank drift over time?
+
+`simulate_bank.py` replays pyro-engine's `ReferenceBank` on the 13-month alert frames, pose by pose in time order,
+from the API image: each frame is measured, then offered to the bank as a patrol frame (once a day per 6 h slot).
+Compared with the API image alone; truth = API image registration with cc ≥ 0.7
+([summary](data/seasons_report/bank_year/summary.md)). 271 poses, 6,245 frames.
+
+| | Measured | Error p95 (truth frames) | > 3 px |
+| --- | ---: | ---: | ---: |
+| API image only | 69.9 % | 0 px | 0 % |
+| Bank (production) | 81.8 % | 0.35 px | 0.18 % |
+| Bank, other references only | – | 0.48 px | 0.28 % |
+| Bank, references linked to the anchor only (max 1 hop) | 80.3 % | 0.35 px | 0.18 % |
+
+- No drift: the error stays at p95 0.2–0.4 px every month for 13 months.
+- Chains get long where the API image fails (night): up to 8 registrations from the anchor. They can only be
+  checked where the anchor also matches: 2 hops, 102 frames, p50 0.33 px but 5 % > 5 px.
+- Checked by eye on frames only the bank measures (3–8 hops): the shifted reference lands on the frame
+  (e.g. pose 10, 4 hops, chimneys and skyline aligned after a 3.0, −8.4 px shift).
+- Linking new references to the anchor only costs 1.5 points of measured frames and removes the chains: no
+  position is then more than one registration away from the API image.
+
 ### Proposed production design
 
 1. **Anchor**: the API pose image, on which occlusion masks are drawn. All offsets are
