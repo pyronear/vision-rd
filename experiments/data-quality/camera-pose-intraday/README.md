@@ -131,6 +131,29 @@ alternating conditions (day/night, seasons): night stays at 0–10 %. The bank (
 0.4 px after a year) wins because each reference is few hops from the anchor and old
 references are reused. Tables: `data/seasons_report/rolling.md`, `rolling_limburg.md`.
 
+### How many references to keep, at what image size?
+
+`analyze_budget.py` (all cameras, 13 months, pose changes > 100 px excluded). The camera
+moves often: 44 % of frames are > 5 px off the API image, 25 % > 5 px off the pose's
+usual offset (patrol stops do not repeat exactly). Risk = frame not corrected while
+moved by > 5 px. A ref joins the bank only if it registers on a bank member.
+
+| Bank | Images | Corrected | Night | Risk > 5 px | Risk > 10 px |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| API only | 1 | 65 % | 25 % | 9.7 % | 4.2 % |
+| + last midday | 2 | 71 % | 36 % | 6.6 % | 2.7 % |
+| + last of each 6 h slot | 5 | 76 % | 49 % | 3.8 % | 1.6 % |
+| + last 12 of each slot | 49 | 77 % | 49 % | 3.4 % | 1.4 % |
+| + last 12 midday | 13 | 73 % | 44 % | 5.4 % | 2.2 % |
+
+Time-of-day coverage matters, history does not: 5 images per pose (~0.6 MB) is the
+optimum. Night is pessimistic here (monthly samples, no dusk frames to bridge day/night).
+
+`analyze_scale.py` (800 frames vs API image, truth = full res cc ≥ 0.7): 160 px wide is
+wrong on hard frames (26 % > 3 px vs 640 px); 320 px p95 1.7 px; 480–640 px p95 < 0.7 px;
+full res is 4× slower and corrects fewer frames. Keep 640 px (~115 ms per registration on
+the Pi). Tables: `data/seasons_report/budget.md`, `scale.md`.
+
 ### Proposed production design
 
 1. **Anchor**: the API pose image, on which occlusion masks are drawn. All offsets are
