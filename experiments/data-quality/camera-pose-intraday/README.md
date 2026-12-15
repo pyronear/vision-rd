@@ -154,6 +154,18 @@ wrong on hard frames (26 % > 3 px vs 640 px); 320 px p95 1.7 px; 480–640 px p9
 full res is 4× slower and corrects fewer frames. Keep 640 px (~115 ms per registration on
 the Pi). Tables: `data/seasons_report/budget.md`, `scale.md`.
 
+### Which rows to register on?
+
+`analyze_crop.py` registers 800 alert frames on the API image of their pose with the top cut fixed at 45 %
+of the height, or 5 % above the skyline found once per pose on the API image by the smoke-localization sky
+model (U²-Netp, MIT), and 0 to 15 % removed at the bottom ([crop.md](data/seasons_report/crop.md)).
+
+- The skyline cut registers 67.7 % of frames vs 64.1 % with the fixed cut. It cuts at 37 % of the height
+  on median, and the skyline is below 45 % on 16 % of poses, where the fixed cut lost it.
+- Removing the bottom of the frame does not help (−1.5 to +0.7 points).
+- The sky model takes 50 ms per image on a laptop, once per anchor. It places the skyline below 60 % of the
+  height on 22 of 252 API images (night, fog): the fixed cut is kept there.
+
 ### Proposed production design
 
 1. **Anchor**: the API pose image, on which occlusion masks are drawn. All offsets are
