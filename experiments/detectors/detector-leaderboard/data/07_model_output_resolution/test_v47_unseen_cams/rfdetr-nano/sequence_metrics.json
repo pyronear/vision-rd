@@ -1,0 +1,80 @@
+{
+  "model_name": "rfdetr-nano",
+  "baseline": false,
+  "max_gap_min": 30.0,
+  "frame_recall": 0.707196029776675,
+  "op": {
+    "conf": 0.4,
+    "n_smoke_seqs": 40,
+    "n_background_seqs": 44,
+    "seq_recall": 0.95,
+    "seq_fpr": 0.22727272727272727,
+    "alarm_precision": 0.7916666666666666,
+    "median_frames_to_detection": 0.0,
+    "median_seconds_to_detection": 0.0
+  },
+  "precision_at_seq_recall": {
+    "0.95": {
+      "conf": 0.41,
+      "seq_recall": 0.95,
+      "box_precision_all": 0.8885350318471338,
+      "fp_per_bg_frame": 0.16831683168316833,
+      "image_fpr": 0.16831683168316833,
+      "seq_fpr": 0.22727272727272727,
+      "box_recall": 0.6923076923076923,
+      "median_tp_frames": 9.0
+    },
+    "0.98": {
+      "conf": 0.17,
+      "seq_recall": 1.0,
+      "box_precision_all": 0.6035714285714285,
+      "fp_per_bg_frame": 0.5148514851485149,
+      "image_fpr": 0.37623762376237624,
+      "seq_fpr": 0.5227272727272727,
+      "box_recall": 0.8387096774193549,
+      "median_tp_frames": 9.0
+    },
+    "0.99": {
+      "conf": 0.17,
+      "seq_recall": 1.0,
+      "box_precision_all": 0.6035714285714285,
+      "fp_per_bg_frame": 0.5148514851485149,
+      "image_fpr": 0.37623762376237624,
+      "seq_fpr": 0.5227272727272727,
+      "box_recall": 0.8387096774193549,
+      "median_tp_frames": 9.0
+    }
+  },
+  "precision_at_seq_recall_val_calibrated": {
+    "0.95": {
+      "conf": 0.5,
+      "seq_recall": 0.875,
+      "box_precision_all": 0.9385245901639344,
+      "fp_per_bg_frame": 0.09900990099009901,
+      "image_fpr": 0.09900990099009901,
+      "seq_fpr": 0.11363636363636363,
+      "box_recall": 0.5682382133995038,
+      "median_tp_frames": 7.0
+    },
+    "0.98": {
+      "conf": 0.37,
+      "seq_recall": 0.95,
+      "box_precision_all": 0.8643067846607669,
+      "fp_per_bg_frame": 0.2079207920792079,
+      "image_fpr": 0.2079207920792079,
+      "seq_fpr": 0.2727272727272727,
+      "box_recall": 0.7270471464019851,
+      "median_tp_frames": 9.0
+    },
+    "0.99": {
+      "conf": 0.29,
+      "seq_recall": 0.975,
+      "box_precision_all": 0.78,
+      "fp_per_bg_frame": 0.24752475247524752,
+      "image_fpr": 0.22772277227722773,
+      "seq_fpr": 0.29545454545454547,
+      "box_recall": 0.7741935483870968,
+      "median_tp_frames": 9.0
+    }
+  }
+}

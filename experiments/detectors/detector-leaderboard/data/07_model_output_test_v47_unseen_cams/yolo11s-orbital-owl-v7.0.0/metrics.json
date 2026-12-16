@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-orbital-owl-v7.0.0",
+  "conf_threshold": 0.24,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 373,
+  "num_background_frames": 101,
+  "box_tp": 279,
+  "box_fp": 23,
+  "box_fn": 124,
+  "precision": 0.9238410596026491,
+  "recall": 0.6923076923076923,
+  "f1": 0.7914893617021277,
+  "background_frames_fired": 42,
+  "image_fpr": 0.4158415841584158,
+  "mean_fp_per_background_frame": 0.46534653465346537,
+  "precision_at_recall": {
+    "0.95": null,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7827665430668035,
+  "baseline": true
+}

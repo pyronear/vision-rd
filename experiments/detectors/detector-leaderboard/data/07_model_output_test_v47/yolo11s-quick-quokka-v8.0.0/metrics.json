@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-quick-quokka-v8.0.0",
+  "conf_threshold": 0.19,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1837,
+  "box_fp": 354,
+  "box_fn": 399,
+  "precision": 0.8384299406663623,
+  "recall": 0.8215563506261181,
+  "f1": 0.829907386491981,
+  "background_frames_fired": 513,
+  "image_fpr": 0.26146788990825687,
+  "mean_fp_per_background_frame": 0.30326197757390416,
+  "precision_at_recall": {
+    "0.95": 0.42313819195539626,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7381349423556554,
+  "baseline": true
+}

@@ -1,0 +1,23 @@
+{
+  "model_name": "rfdetr-nano-r512",
+  "conf_threshold": 0.34,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 373,
+  "num_background_frames": 101,
+  "box_tp": 243,
+  "box_fp": 26,
+  "box_fn": 160,
+  "precision": 0.9033457249070632,
+  "recall": 0.6029776674937966,
+  "f1": 0.7232142857142857,
+  "background_frames_fired": 12,
+  "image_fpr": 0.1188118811881188,
+  "mean_fp_per_background_frame": 0.1188118811881188,
+  "precision_at_recall": {
+    "0.95": 0.05968521115786193,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.6722481820568186,
+  "baseline": false
+}

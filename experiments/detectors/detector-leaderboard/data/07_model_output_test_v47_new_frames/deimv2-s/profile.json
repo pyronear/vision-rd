@@ -1,0 +1,10 @@
+{
+  "model_name": "deimv2-s",
+  "backend": "deimv2",
+  "image_size": 640,
+  "num_params_m": 9.662319,
+  "gflops": 49.286338048,
+  "latency_ms": 8.44822998046875,
+  "peak_gpu_mem_mb": 100.369408,
+  "device": "cuda"
+}

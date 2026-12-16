@@ -1,0 +1,71 @@
+{
+  "model_name": "yolo26n-smoke",
+  "baseline": false,
+  "max_gap_min": 30.0,
+  "frame_recall": 0.5632754342431762,
+  "op": {
+    "conf": 0.22,
+    "n_smoke_seqs": 40,
+    "n_background_seqs": 44,
+    "seq_recall": 0.925,
+    "seq_fpr": 0.38636363636363635,
+    "alarm_precision": 0.6851851851851852,
+    "median_frames_to_detection": 0,
+    "median_seconds_to_detection": 0.0
+  },
+  "precision_at_seq_recall": {
+    "0.95": {
+      "conf": 0.15,
+      "seq_recall": 0.975,
+      "box_precision_all": 0.6741854636591479,
+      "fp_per_bg_frame": 0.42574257425742573,
+      "image_fpr": 0.32673267326732675,
+      "seq_fpr": 0.4318181818181818,
+      "box_recall": 0.6674937965260546,
+      "median_tp_frames": 8.0
+    },
+    "0.98": {
+      "conf": 0.03,
+      "seq_recall": 1.0,
+      "box_precision_all": 0.2743801652892562,
+      "fp_per_bg_frame": 1.693069306930693,
+      "image_fpr": 0.6534653465346535,
+      "seq_fpr": 0.8181818181818182,
+      "box_recall": 0.8238213399503722,
+      "median_tp_frames": 9.5
+    },
+    "0.99": {
+      "conf": 0.03,
+      "seq_recall": 1.0,
+      "box_precision_all": 0.2743801652892562,
+      "fp_per_bg_frame": 1.693069306930693,
+      "image_fpr": 0.6534653465346535,
+      "seq_fpr": 0.8181818181818182,
+      "box_recall": 0.8238213399503722,
+      "median_tp_frames": 9.5
+    }
+  },
+  "precision_at_seq_recall_val_calibrated": {
+    "0.95": {
+      "conf": 0.16,
+      "seq_recall": 0.975,
+      "box_precision_all": 0.6726342710997443,
+      "fp_per_bg_frame": 0.42574257425742573,
+      "image_fpr": 0.32673267326732675,
+      "seq_fpr": 0.4318181818181818,
+      "box_recall": 0.652605459057072,
+      "median_tp_frames": 8.0
+    },
+    "0.98": {
+      "conf": 0.02,
+      "seq_recall": 1.0,
+      "box_precision_all": 0.21578612348822407,
+      "fp_per_bg_frame": 2.3069306930693068,
+      "image_fpr": 0.7227722772277227,
+      "seq_fpr": 0.8863636363636364,
+      "box_recall": 0.8411910669975186,
+      "median_tp_frames": 9.5
+    },
+    "0.99": null
+  }
+}

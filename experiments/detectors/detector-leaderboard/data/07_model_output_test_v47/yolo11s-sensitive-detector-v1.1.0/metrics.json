@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-sensitive-detector-v1.1.0",
+  "conf_threshold": 0.23,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1845,
+  "box_fp": 246,
+  "box_fn": 391,
+  "precision": 0.8823529411764706,
+  "recall": 0.825134168157424,
+  "f1": 0.8527848393806332,
+  "background_frames_fired": 658,
+  "image_fpr": 0.33537206931702346,
+  "mean_fp_per_background_frame": 0.39755351681957185,
+  "precision_at_recall": {
+    "0.95": 0.4872735611098372,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7356920364822226,
+  "baseline": true
+}

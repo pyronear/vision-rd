@@ -1,0 +1,46 @@
+[project]
+name = "rfdetr-nano-resolution"
+version = "0.1.0"
+description = "RF-DETR-nano trained at rectangular (16:9) input resolutions for Raspberry Pi deployment"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    # Same rfdetr / torch / torchvision / transformers as the detector-leaderboard
+    # rfdetr-nano (1024x1024) run, so the only change between runs is input shape.
+    "rfdetr[train]==1.7.1",
+    "torch==2.12.0",
+    "torchvision==0.27.0",
+    "transformers==5.12.0",
+    "onnx>=1.17",
+    "onnxscript>=0.2",
+    "onnxruntime>=1.20",
+    "pillow>=10.0",
+]
+
+[tool.uv]
+required-version = ">=0.13.4,<1.0.0"
+
+[dependency-groups]
+dev = [
+    "dvc[s3]>=3.56",
+    "nbqa>=1.9",
+    "nbstripout>=0.8",
+    "pytest>=8.0",
+    "ruff>=0.9",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rfdetr_nano_resolution"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B", "SIM", "PLC0415"]
+
+[tool.ruff.format]
+quote-style = "double"

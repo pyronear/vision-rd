@@ -1,0 +1,14 @@
+md5: e8c416849e8485b86b8f1dfe876faa44
+frozen: true
+deps:
+- path: data/processed/yolo_test/labels/test
+  repo:
+    url: https://github.com/pyronear/pyro-dataset
+    rev: v4.7.0
+    rev_lock: f1feaf26a1f5eaf70418d755f8bf65b0d698e030
+outs:
+- md5: 2766b140b5452c868cf91951eebfc182.dir
+  size: 120102
+  nfiles: 3924
+  hash: md5
+  path: labels

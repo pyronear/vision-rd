@@ -1,0 +1,10 @@
+{
+  "model_name": "dfine-nano-paper",
+  "backend": "dfine",
+  "image_size": 1024,
+  "num_params_m": 3.719545,
+  "gflops": 17.916926464,
+  "latency_ms": 5.843930053710937,
+  "peak_gpu_mem_mb": 141.983232,
+  "device": "cuda"
+}

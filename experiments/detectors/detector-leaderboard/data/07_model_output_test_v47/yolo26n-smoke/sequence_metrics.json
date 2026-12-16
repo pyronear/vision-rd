@@ -1,0 +1,62 @@
+{
+  "model_name": "yolo26n-smoke",
+  "baseline": false,
+  "max_gap_min": 30.0,
+  "frame_recall": 0.7705724508050089,
+  "op": {
+    "conf": 0.22,
+    "n_smoke_seqs": 240,
+    "n_background_seqs": 825,
+    "seq_recall": 0.9625,
+    "seq_fpr": 0.19636363636363635,
+    "alarm_precision": 0.5877862595419847,
+    "median_frames_to_detection": 0,
+    "median_seconds_to_detection": 0.0
+  },
+  "precision_at_seq_recall": {
+    "0.95": {
+      "conf": 0.29,
+      "seq_recall": 0.95,
+      "box_precision_all": 0.7488262910798122,
+      "fp_per_bg_frame": 0.14271151885830785,
+      "image_fpr": 0.12844036697247707,
+      "seq_fpr": 0.15393939393939393,
+      "box_recall": 0.7133273703041145,
+      "median_tp_frames": 7.0
+    },
+    "0.98": {
+      "conf": 0.03,
+      "seq_recall": 0.9833333333333333,
+      "box_precision_all": 0.2794076557697681,
+      "fp_per_bg_frame": 0.7823649337410805,
+      "image_fpr": 0.3532110091743119,
+      "seq_fpr": 0.4290909090909091,
+      "box_recall": 0.8944543828264758,
+      "median_tp_frames": 9.0
+    },
+    "0.99": null
+  },
+  "precision_at_seq_recall_val_calibrated": {
+    "0.95": {
+      "conf": 0.16,
+      "seq_recall": 0.9708333333333333,
+      "box_precision_all": 0.6087684069611781,
+      "fp_per_bg_frame": 0.23904179408766565,
+      "image_fpr": 0.1890927624872579,
+      "seq_fpr": 0.22666666666666666,
+      "box_recall": 0.8135062611806798,
+      "median_tp_frames": 8.0
+    },
+    "0.98": {
+      "conf": 0.02,
+      "seq_recall": 0.9875,
+      "box_precision_all": 0.22816901408450704,
+      "fp_per_bg_frame": 1.035677879714577,
+      "image_fpr": 0.38786952089704385,
+      "seq_fpr": 0.4715151515151515,
+      "box_recall": 0.9056350626118068,
+      "median_tp_frames": 9.0
+    },
+    "0.99": null
+  }
+}

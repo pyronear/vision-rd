@@ -1,0 +1,44 @@
+{
+  "model_name": "dfine-small-paper",
+  "baseline": false,
+  "max_gap_min": 30.0,
+  "frame_recall": 0.740608228980322,
+  "op": {
+    "conf": 0.4,
+    "n_smoke_seqs": 240,
+    "n_background_seqs": 825,
+    "seq_recall": 0.95,
+    "seq_fpr": 0.18666666666666668,
+    "alarm_precision": 0.5968586387434555,
+    "median_frames_to_detection": 0.0,
+    "median_seconds_to_detection": 0.0
+  },
+  "precision_at_seq_recall": {
+    "0.95": {
+      "conf": 0.44,
+      "seq_recall": 0.95,
+      "box_precision_all": 0.7834211787254433,
+      "fp_per_bg_frame": 0.14220183486238533,
+      "image_fpr": 0.13404689092762487,
+      "seq_fpr": 0.1806060606060606,
+      "box_recall": 0.731216457960644,
+      "median_tp_frames": 7.0
+    },
+    "0.98": null,
+    "0.99": null
+  },
+  "precision_at_seq_recall_val_calibrated": {
+    "0.95": {
+      "conf": 0.58,
+      "seq_recall": 0.9375,
+      "box_precision_all": 0.8096223486808071,
+      "fp_per_bg_frame": 0.12334352701325178,
+      "image_fpr": 0.11875637104994903,
+      "seq_fpr": 0.16,
+      "box_recall": 0.6999105545617174,
+      "median_tp_frames": 7.0
+    },
+    "0.98": null,
+    "0.99": null
+  }
+}

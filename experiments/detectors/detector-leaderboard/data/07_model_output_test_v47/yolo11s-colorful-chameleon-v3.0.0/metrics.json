@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-colorful-chameleon-v3.0.0",
+  "conf_threshold": 0.23,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1930,
+  "box_fp": 262,
+  "box_fn": 306,
+  "precision": 0.8804744525547445,
+  "recall": 0.8631484794275492,
+  "f1": 0.8717253839205059,
+  "background_frames_fired": 459,
+  "image_fpr": 0.23394495412844038,
+  "mean_fp_per_background_frame": 0.2747196738022426,
+  "precision_at_recall": {
+    "0.95": 0.536751704976004,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7691413773687399,
+  "baseline": true
+}

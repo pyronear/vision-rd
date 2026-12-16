@@ -1,0 +1,23 @@
+{
+  "model_name": "rfdetr-nano",
+  "conf_threshold": 0.4,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 373,
+  "num_background_frames": 101,
+  "box_tp": 285,
+  "box_fp": 19,
+  "box_fn": 118,
+  "precision": 0.9375,
+  "recall": 0.707196029776675,
+  "f1": 0.8062234794908062,
+  "background_frames_fired": 19,
+  "image_fpr": 0.18811881188118812,
+  "mean_fp_per_background_frame": 0.18811881188118812,
+  "precision_at_recall": {
+    "0.95": 0.2151685393258427,
+    "0.98": 0.1018041237113402,
+    "0.99": 0.041163726400495204
+  },
+  "mean_iou": 0.7101228023369922,
+  "baseline": false
+}

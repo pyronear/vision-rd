@@ -1,0 +1,80 @@
+{
+  "model_name": "yolo11s-nimble-narwhal-v6.0.0",
+  "baseline": true,
+  "max_gap_min": 30.0,
+  "frame_recall": 0.8036593947923997,
+  "op": {
+    "conf": 0.21,
+    "n_smoke_seqs": 191,
+    "n_background_seqs": 394,
+    "seq_recall": 0.9842931937172775,
+    "seq_fpr": 0.30710659898477155,
+    "alarm_precision": 0.6084142394822006,
+    "median_frames_to_detection": 0.0,
+    "median_seconds_to_detection": 0.0
+  },
+  "precision_at_seq_recall": {
+    "0.95": {
+      "conf": 0.29,
+      "seq_recall": 0.9528795811518325,
+      "box_precision_all": 0.7591136526090064,
+      "fp_per_bg_frame": 0.3881278538812785,
+      "image_fpr": 0.3424657534246575,
+      "seq_fpr": 0.2766497461928934,
+      "box_recall": 0.7473610133708656,
+      "median_tp_frames": 5.0
+    },
+    "0.98": {
+      "conf": 0.22,
+      "seq_recall": 0.9842931937172775,
+      "box_precision_all": 0.7004920049200491,
+      "fp_per_bg_frame": 0.4809741248097412,
+      "image_fpr": 0.3972602739726027,
+      "seq_fpr": 0.30456852791878175,
+      "box_recall": 0.8015482054890922,
+      "median_tp_frames": 5.0
+    },
+    "0.99": {
+      "conf": 0.01,
+      "seq_recall": 0.9947643979057592,
+      "box_precision_all": 0.23877152494230428,
+      "fp_per_bg_frame": 2.3013698630136985,
+      "image_fpr": 0.6986301369863014,
+      "seq_fpr": 0.6015228426395939,
+      "box_recall": 0.9465165376495426,
+      "median_tp_frames": 6.0
+    }
+  },
+  "precision_at_seq_recall_val_calibrated": {
+    "0.95": {
+      "conf": 0.31,
+      "seq_recall": 0.9424083769633508,
+      "box_precision_all": 0.7646622123236823,
+      "fp_per_bg_frame": 0.3683409436834094,
+      "image_fpr": 0.3302891933028919,
+      "seq_fpr": 0.2715736040609137,
+      "box_recall": 0.724841660802252,
+      "median_tp_frames": 5.0
+    },
+    "0.98": {
+      "conf": 0.14,
+      "seq_recall": 0.9842931937172775,
+      "box_precision_all": 0.6201030927835052,
+      "fp_per_bg_frame": 0.6103500761035008,
+      "image_fpr": 0.4581430745814307,
+      "seq_fpr": 0.350253807106599,
+      "box_recall": 0.8465869106263195,
+      "median_tp_frames": 6.0
+    },
+    "0.99": {
+      "conf": 0.05,
+      "seq_recall": 0.9895287958115183,
+      "box_precision_all": 0.4454700854700855,
+      "fp_per_bg_frame": 0.9802130898021308,
+      "image_fpr": 0.5464231354642314,
+      "seq_fpr": 0.43908629441624364,
+      "box_recall": 0.9169598874032372,
+      "median_tp_frames": 6.0
+    }
+  }
+}

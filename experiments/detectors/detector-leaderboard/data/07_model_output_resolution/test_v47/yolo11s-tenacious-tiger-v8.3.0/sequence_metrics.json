@@ -1,0 +1,80 @@
+{
+  "model_name": "yolo11s-tenacious-tiger-v8.3.0",
+  "baseline": true,
+  "max_gap_min": 30.0,
+  "frame_recall": 0.8193202146690519,
+  "op": {
+    "conf": 0.26,
+    "n_smoke_seqs": 240,
+    "n_background_seqs": 825,
+    "seq_recall": 0.975,
+    "seq_fpr": 0.17939393939393938,
+    "alarm_precision": 0.612565445026178,
+    "median_frames_to_detection": 0.0,
+    "median_seconds_to_detection": 0.0
+  },
+  "precision_at_seq_recall": {
+    "0.95": {
+      "conf": 0.42,
+      "seq_recall": 0.95,
+      "box_precision_all": 0.8765217391304347,
+      "fp_per_bg_frame": 0.07186544342507645,
+      "image_fpr": 0.07033639143730887,
+      "seq_fpr": 0.10666666666666667,
+      "box_recall": 0.6762075134168157,
+      "median_tp_frames": 7.0
+    },
+    "0.98": {
+      "conf": 0.13,
+      "seq_recall": 0.9833333333333333,
+      "box_precision_all": 0.6434159061277706,
+      "fp_per_bg_frame": 0.24770642201834864,
+      "image_fpr": 0.21355759429153925,
+      "seq_fpr": 0.2775757575757576,
+      "box_recall": 0.8828264758497316,
+      "median_tp_frames": 9.0
+    },
+    "0.99": {
+      "conf": 0.06,
+      "seq_recall": 0.9958333333333333,
+      "box_precision_all": 0.5181726400807672,
+      "fp_per_bg_frame": 0.3904179408766565,
+      "image_fpr": 0.2981651376146789,
+      "seq_fpr": 0.36727272727272725,
+      "box_recall": 0.9181574239713775,
+      "median_tp_frames": 9.0
+    }
+  },
+  "precision_at_seq_recall_val_calibrated": {
+    "0.95": {
+      "conf": 0.35,
+      "seq_recall": 0.9625,
+      "box_precision_all": 0.8418393127842345,
+      "fp_per_bg_frame": 0.1019367991845056,
+      "image_fpr": 0.09887869520897044,
+      "seq_fpr": 0.1406060606060606,
+      "box_recall": 0.7450805008944544,
+      "median_tp_frames": 7.0
+    },
+    "0.98": {
+      "conf": 0.15,
+      "seq_recall": 0.9791666666666666,
+      "box_precision_all": 0.673328738800827,
+      "fp_per_bg_frame": 0.21712538226299694,
+      "image_fpr": 0.19317023445463813,
+      "seq_fpr": 0.25212121212121213,
+      "box_recall": 0.8738819320214669,
+      "median_tp_frames": 9.0
+    },
+    "0.99": {
+      "conf": 0.02,
+      "seq_recall": 1.0,
+      "box_precision_all": 0.375066406941739,
+      "fp_per_bg_frame": 0.7064220183486238,
+      "image_fpr": 0.4235474006116208,
+      "seq_fpr": 0.5163636363636364,
+      "box_recall": 0.947227191413238,
+      "median_tp_frames": 10.0
+    }
+  }
+}

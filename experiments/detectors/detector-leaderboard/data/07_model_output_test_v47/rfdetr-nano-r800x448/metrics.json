@@ -1,0 +1,23 @@
+{
+  "model_name": "rfdetr-nano-r800x448",
+  "conf_threshold": 0.36,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1708,
+  "box_fp": 151,
+  "box_fn": 528,
+  "precision": 0.9187735341581496,
+  "recall": 0.7638640429338104,
+  "f1": 0.8341880341880342,
+  "background_frames_fired": 136,
+  "image_fpr": 0.06931702344546381,
+  "mean_fp_per_background_frame": 0.07135575942915393,
+  "precision_at_recall": {
+    "0.95": 0.1824660827752018,
+    "0.98": 0.06051069703243616,
+    "0.99": 0.035665383314270986
+  },
+  "mean_iou": 0.7021804865346667,
+  "baseline": false
+}

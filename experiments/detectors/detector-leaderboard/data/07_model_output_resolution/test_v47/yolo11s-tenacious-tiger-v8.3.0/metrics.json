@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-tenacious-tiger-v8.3.0",
+  "conf_threshold": 0.26,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1832,
+  "box_fp": 227,
+  "box_fn": 404,
+  "precision": 0.889752306945119,
+  "recall": 0.8193202146690519,
+  "f1": 0.8530849825378347,
+  "background_frames_fired": 264,
+  "image_fpr": 0.1345565749235474,
+  "mean_fp_per_background_frame": 0.14271151885830785,
+  "precision_at_recall": {
+    "0.95": 0.46621325142606407,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7269161993593765,
+  "baseline": true
+}

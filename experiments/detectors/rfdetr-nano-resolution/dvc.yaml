@@ -1,0 +1,153 @@
+stages:
+  # --- COCO layout RF-DETR trains on (train=v4.0.0-corrected, test=v4.7.0) ----
+  build_coco:
+    cmd: >-
+      uv run python scripts/build_coco_dataset.py
+      --train-dir data/01_raw/datasets/train
+      --val-dir data/01_raw/datasets/val
+      --test-dir data/01_raw/datasets/test
+      --output-dir data/05_model_input/coco
+    deps:
+      - scripts/build_coco_dataset.py
+      - src/rfdetr_nano_resolution
+      - data/01_raw/datasets/train
+      - data/01_raw/datasets/val
+      - data/01_raw/datasets/test
+    outs:
+      - data/05_model_input/coco
+
+  # --- Train one model per rectangular resolution ------------------------------
+  train:
+    foreach: ${runs}
+    do:
+      cmd: >-
+        uv run python scripts/train.py
+        --dataset-dir data/05_model_input/coco
+        --output-dir data/06_models/${key}
+        --short-side ${item.short_side}
+        --epochs ${train.epochs}
+        --batch-size ${train.batch_size}
+        --grad-accum-steps ${train.grad_accum_steps}
+        --learning-rate ${train.learning_rate}
+        --lr-encoder ${train.lr_encoder}
+        --weight-decay ${train.weight_decay}
+        --lr-vit-layer-decay ${train.lr_vit_layer_decay}
+        --lr-component-decay ${train.lr_component_decay}
+        --clip-max-norm ${train.clip_max_norm}
+        --ema-decay ${train.ema_decay}
+        --ema-tau ${train.ema_tau}
+        --early-stop-patience ${train.early_stop_patience}
+        --num-workers ${train.num_workers}
+        --max-restarts ${train.max_restarts}
+        --seed ${train.seed}
+      deps:
+        - scripts/train.py
+        - data/05_model_input/coco
+      params:
+        - runs
+        - train
+      outs:
+        # persist: keep last.ckpt when DVC re-runs the stage, so an interrupted
+        # run resumes instead of restarting from scratch.
+        - data/06_models/${key}:
+            persist: true
+
+  # --- Inference on val (threshold calibration) and test ---------------------------
+  infer:
+    foreach: ${runs}
+    do:
+      cmd: >-
+        uv run python scripts/infer.py --data-dir data/01_raw/datasets/val
+        --checkpoint data/06_models/${key}/checkpoint_best_total.pth
+        --short-side ${item.short_side}
+        --confidence-threshold ${infer.confidence_threshold}
+        --output-file data/07_model_output/${key}/val_predictions.json
+        && uv run python scripts/infer.py --data-dir data/01_raw/datasets/test
+        --checkpoint data/06_models/${key}/checkpoint_best_total.pth
+        --short-side ${item.short_side}
+        --confidence-threshold ${infer.confidence_threshold}
+        --output-file data/07_model_output/${key}/test_predictions.json
+      deps:
+        - scripts/infer.py
+        - src/rfdetr_nano_resolution
+        - data/06_models/${key}/checkpoint_best_total.pth
+        - data/01_raw/datasets/val
+        - data/01_raw/datasets/test
+      params:
+        - infer
+      outs:
+        - data/07_model_output/${key}/val_predictions.json
+        - data/07_model_output/${key}/test_predictions.json
+
+  # --- ONNX export at the deployment shape (FP32 + dynamic INT8) ---------------------
+  export:
+    foreach: ${runs}
+    do:
+      cmd: >-
+        uv run python scripts/export_onnx.py
+        --checkpoint data/06_models/${key}/checkpoint_best_total.pth
+        --short-side ${item.short_side}
+        --frame-width ${export.frame_width}
+        --frame-height ${export.frame_height}
+        --output-dir data/06_models/${key}_onnx
+      deps:
+        - scripts/export_onnx.py
+        - src/rfdetr_nano_resolution
+        - data/06_models/${key}/checkpoint_best_total.pth
+      params:
+        - export
+      outs:
+        - data/06_models/${key}_onnx
+
+  # --- Evaluate with the detector-leaderboard scorer (same protocol & code) ----------
+  # Runs the leaderboard's own scripts in its own environment, so metrics are
+  # computed by exactly the code that produced the leaderboard numbers.
+  evaluate:
+    foreach: ${runs}
+    do:
+      cmd: >-
+        uv run --frozen --project ../detector-leaderboard python
+        ../detector-leaderboard/scripts/evaluate.py --model-name ${key}
+        --val-predictions data/07_model_output/${key}/val_predictions.json
+        --val-dir data/01_raw/datasets/val
+        --test-predictions data/07_model_output/${key}/test_predictions.json
+        --test-dir data/01_raw/datasets/test
+        --output-dir data/07_model_output/${key}
+        --iou-threshold ${evaluate.iou_threshold}
+        --conf-min ${evaluate.conf_min} --conf-max ${evaluate.conf_max}
+        --conf-step ${evaluate.conf_step}
+      deps:
+        - ../detector-leaderboard/scripts/evaluate.py
+        - ../detector-leaderboard/src/detector_leaderboard
+        - data/07_model_output/${key}/val_predictions.json
+        - data/07_model_output/${key}/test_predictions.json
+        - data/01_raw/datasets/val
+        - data/01_raw/datasets/test
+      params:
+        - evaluate
+      outs:
+        - data/07_model_output/${key}/metrics.json:
+            cache: false
+
+  sequence_report:
+    cmd: >-
+      uv run --frozen --project ../detector-leaderboard python
+      ../detector-leaderboard/scripts/evaluate_sequences.py
+      --split test --data-root data/01_raw/datasets
+      --results-dir data/07_model_output --predictions-root data/07_model_output
+      --report-dir data/08_reporting
+      --iou-threshold ${evaluate.iou_threshold} --max-gap-min ${evaluate.max_gap_min}
+    deps:
+      - ../detector-leaderboard/scripts/evaluate_sequences.py
+      - ../detector-leaderboard/src/detector_leaderboard
+      - data/07_model_output
+      - data/01_raw/datasets/val
+      - data/01_raw/datasets/test
+    params:
+      - evaluate
+    metrics:
+      - data/08_reporting/sequence_leaderboard.json:
+          cache: false
+    outs:
+      - data/08_reporting/sequence_leaderboard.txt:
+          cache: false

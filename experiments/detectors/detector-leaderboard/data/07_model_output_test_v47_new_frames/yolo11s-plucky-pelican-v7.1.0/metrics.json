@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-plucky-pelican-v7.1.0",
+  "conf_threshold": 0.24,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1262,
+  "num_background_frames": 657,
+  "box_tp": 1090,
+  "box_fp": 131,
+  "box_fn": 331,
+  "precision": 0.8927108927108927,
+  "recall": 0.7670654468684025,
+  "f1": 0.8251324753974261,
+  "background_frames_fired": 216,
+  "image_fpr": 0.3287671232876712,
+  "mean_fp_per_background_frame": 0.3607305936073059,
+  "precision_at_recall": {
+    "0.95": 0.4546985517009094,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7710478980719979,
+  "baseline": true
+}

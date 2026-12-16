@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+# ONNX parity-check predictions (~35 MB each); metrics.json is kept
+data/07_model_output/rfdetr-onnx-*/*_predictions.json

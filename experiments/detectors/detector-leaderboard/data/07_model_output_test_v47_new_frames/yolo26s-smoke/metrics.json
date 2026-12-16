@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo26s-smoke",
+  "conf_threshold": 0.25,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1262,
+  "num_background_frames": 657,
+  "box_tp": 1023,
+  "box_fp": 186,
+  "box_fn": 398,
+  "precision": 0.8461538461538461,
+  "recall": 0.7199155524278676,
+  "f1": 0.7779467680608364,
+  "background_frames_fired": 136,
+  "image_fpr": 0.2070015220700152,
+  "mean_fp_per_background_frame": 0.2480974124809741,
+  "precision_at_recall": {
+    "0.95": null,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7595243524912227,
+  "baseline": false
+}
