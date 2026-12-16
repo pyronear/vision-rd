@@ -14,7 +14,8 @@ experiments/
 │   ├── tracking-fsm-baseline/         # YOLO + IoU FSM tracker baseline
 │   └── temporal-model-leaderboard/    # Evaluation & ranking of temporal models on pyro-dataset v3.0.0
 ├── detectors/                         # Frame-level object detector evaluation
-│   └── detector-leaderboard/          # Object-detection metrics & ranking of detectors (no temporal stage)
+│   ├── detector-leaderboard/          # Object-detection metrics & ranking of detectors (no temporal stage)
+│   └── rfdetr-nano-resolution/        # RF-DETR-nano at rectangular 16:9 inputs (Raspberry Pi cost)
 └── data-quality/                      # Label-error audits on the pyro-dataset
     ├── sequential/                    # Sequence-level audit (TemporalModel oracle)
     └── frame-level/                   # Frame-level audit (YOLO oracle + FiftyOne)

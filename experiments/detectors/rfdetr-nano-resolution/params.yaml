@@ -1,0 +1,51 @@
+# --- Runs ------------------------------------------------------------------
+# Each key is a run name (output dir + model name). short_side is RF-DETR's
+# `resolution` in aspect-preserving mode (square_resize_div_64=False): the frame's
+# short side is resized to it and the long side follows the aspect ratio, padded
+# to a multiple of 32. For Pyronear's 1280x720 frames:
+#   576 -> 1024x576  (same horizontal detail as the leaderboard 1024x1024 run)
+#   448 ->  800x448  (796x448 padded to 800)
+runs:
+  rfdetr-nano-r1024x576:
+    short_side: 576
+  rfdetr-nano-r800x448:
+    short_side: 448
+
+# --- Training ----------------------------------------------------------------
+# Identical to the detector-leaderboard rfdetr-nano (1024x1024) run, so input
+# shape is the only change (see its data/06_models/rfdetr-nano/training_config.json).
+train:
+  epochs: 100
+  batch_size: 2
+  grad_accum_steps: 8 # effective batch 16
+  learning_rate: 0.0001
+  lr_encoder: 0.00015
+  weight_decay: 0.0001
+  lr_vit_layer_decay: 0.8
+  lr_component_decay: 0.7
+  clip_max_norm: 0.1
+  ema_decay: 0.993
+  ema_tau: 100
+  early_stop_patience: 20
+  # Dataloader workers: 8 saturated system RAM; 4 hit a bare SIGSEGV at epoch 5
+  # (same torch 2.12 + CUDA 13.0 crash as YOLO26 in the leaderboard). Worker
+  # count only affects data loading, not the trained weights.
+  num_workers: 2
+  max_restarts: 5 # resume from last.ckpt after a native crash
+  seed: 42
+
+# --- Inference / export ----------------------------------------------------------
+infer:
+  confidence_threshold: 0.01 # cache all boxes; operating point chosen at eval
+
+export:
+  frame_width: 1280 # Pyronear camera frame (16:9)
+  frame_height: 720
+
+# --- Evaluation (detector-leaderboard protocol) -------------------------------------
+evaluate:
+  iou_threshold: 0.1
+  conf_min: 0.01
+  conf_max: 0.95
+  conf_step: 0.01
+  max_gap_min: 30 # sequence grouping

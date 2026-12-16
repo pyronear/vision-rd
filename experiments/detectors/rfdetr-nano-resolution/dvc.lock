@@ -1,0 +1,432 @@
+schema: '2.0'
+stages:
+  build_coco:
+    cmd: uv run python scripts/build_coco_dataset.py --train-dir 
+      data/01_raw/datasets/train --val-dir data/01_raw/datasets/val --test-dir 
+      data/01_raw/datasets/test --output-dir data/05_model_input/coco
+    deps:
+    - path: data/01_raw/datasets/test
+      hash: md5
+      md5: c08ee6de8a758396797ac41884610d6d.dir
+      size: 444138785
+      nfiles: 7851
+    - path: data/01_raw/datasets/train
+      hash: md5
+      md5: 4a1f060527db4cd4f920959c5bfc5e29.dir
+      size: 1762945331
+      nfiles: 29537
+    - path: data/01_raw/datasets/val
+      hash: md5
+      md5: bf5b0e5622a3997ffd413ea589412f2b.dir
+      size: 162950737
+      nfiles: 2855
+    - path: scripts/build_coco_dataset.py
+      hash: md5
+      md5: 56a2882c86f89bfb2e7f66809405547c
+      size: 2284
+    - path: src/rfdetr_nano_resolution
+      hash: md5
+      md5: 3324a8f1d70c51f8d2f87e4aaba290d7.dir
+      size: 26646
+      nfiles: 10
+    outs:
+    - path: data/05_model_input/coco
+      hash: md5
+      md5: eee314d1209315a2ff7fc6002c1fcc21.dir
+      size: 2373447122
+      nfiles: 20120
+  train@rfdetr-nano-r1024x576:
+    cmd: uv run python scripts/train.py --dataset-dir data/05_model_input/coco 
+      --output-dir data/06_models/rfdetr-nano-r1024x576 --short-side 576 
+      --epochs 100 --batch-size 2 --grad-accum-steps 8 --learning-rate 0.0001 
+      --lr-encoder 0.00015 --weight-decay 0.0001 --lr-vit-layer-decay 0.8 
+      --lr-component-decay 0.7 --clip-max-norm 0.1 --ema-decay 0.993 --ema-tau 
+      100 --early-stop-patience 20 --num-workers 2 --max-restarts 5 --seed 42
+    deps:
+    - path: data/05_model_input/coco
+      hash: md5
+      md5: eee314d1209315a2ff7fc6002c1fcc21.dir
+      size: 2373447122
+      nfiles: 20120
+    - path: scripts/train.py
+      hash: md5
+      md5: 830bb21a0bb4d3915750b10b356d28bc
+      size: 6364
+    params:
+      params.yaml:
+        runs:
+          rfdetr-nano-r1024x576:
+            short_side: 576
+          rfdetr-nano-r800x448:
+            short_side: 448
+        train:
+          epochs: 100
+          batch_size: 2
+          grad_accum_steps: 8
+          learning_rate: 0.0001
+          lr_encoder: 0.00015
+          weight_decay: 0.0001
+          lr_vit_layer_decay: 0.8
+          lr_component_decay: 0.7
+          clip_max_norm: 0.1
+          ema_decay: 0.993
+          ema_tau: 100
+          early_stop_patience: 20
+          num_workers: 2
+          max_restarts: 5
+          seed: 42
+    outs:
+    - path: data/06_models/rfdetr-nano-r1024x576
+      hash: md5
+      md5: 838271816239c6802ed2a042a1168a7f.dir
+      size: 2804015976
+      nfiles: 16
+  train@rfdetr-nano-r800x448:
+    cmd: uv run python scripts/train.py --dataset-dir data/05_model_input/coco 
+      --output-dir data/06_models/rfdetr-nano-r800x448 --short-side 448 --epochs
+      100 --batch-size 2 --grad-accum-steps 8 --learning-rate 0.0001 
+      --lr-encoder 0.00015 --weight-decay 0.0001 --lr-vit-layer-decay 0.8 
+      --lr-component-decay 0.7 --clip-max-norm 0.1 --ema-decay 0.993 --ema-tau 
+      100 --early-stop-patience 20 --num-workers 2 --max-restarts 5 --seed 42
+    deps:
+    - path: data/05_model_input/coco
+      hash: md5
+      md5: eee314d1209315a2ff7fc6002c1fcc21.dir
+      size: 2373447122
+      nfiles: 20120
+    - path: scripts/train.py
+      hash: md5
+      md5: 830bb21a0bb4d3915750b10b356d28bc
+      size: 6364
+    params:
+      params.yaml:
+        runs:
+          rfdetr-nano-r1024x576:
+            short_side: 576
+          rfdetr-nano-r800x448:
+            short_side: 448
+        train:
+          epochs: 100
+          batch_size: 2
+          grad_accum_steps: 8
+          learning_rate: 0.0001
+          lr_encoder: 0.00015
+          weight_decay: 0.0001
+          lr_vit_layer_decay: 0.8
+          lr_component_decay: 0.7
+          clip_max_norm: 0.1
+          ema_decay: 0.993
+          ema_tau: 100
+          early_stop_patience: 20
+          num_workers: 2
+          max_restarts: 5
+          seed: 42
+    outs:
+    - path: data/06_models/rfdetr-nano-r800x448
+      hash: md5
+      md5: 342e44a46f614abdfd6677c05f9a2cc0.dir
+      size: 3270460465
+      nfiles: 12
+  infer@rfdetr-nano-r1024x576:
+    cmd: uv run python scripts/infer.py --data-dir data/01_raw/datasets/val 
+      --checkpoint 
+      data/06_models/rfdetr-nano-r1024x576/checkpoint_best_total.pth 
+      --short-side 576 --confidence-threshold 0.01 --output-file 
+      data/07_model_output/rfdetr-nano-r1024x576/val_predictions.json && uv run 
+      python scripts/infer.py --data-dir data/01_raw/datasets/test --checkpoint 
+      data/06_models/rfdetr-nano-r1024x576/checkpoint_best_total.pth 
+      --short-side 576 --confidence-threshold 0.01 --output-file 
+      data/07_model_output/rfdetr-nano-r1024x576/test_predictions.json
+    deps:
+    - path: data/01_raw/datasets/test
+      hash: md5
+      md5: c08ee6de8a758396797ac41884610d6d.dir
+      size: 444138785
+      nfiles: 7851
+    - path: data/01_raw/datasets/val
+      hash: md5
+      md5: bf5b0e5622a3997ffd413ea589412f2b.dir
+      size: 162950737
+      nfiles: 2855
+    - path: data/06_models/rfdetr-nano-r1024x576/checkpoint_best_total.pth
+      hash: md5
+      md5: f94333f68a0d59344c3722b418c35faf
+      size: 121887353
+    - path: scripts/infer.py
+      hash: md5
+      md5: 59e3c45b45f933143631ee4e28f3dc07
+      size: 2453
+    - path: src/rfdetr_nano_resolution
+      hash: md5
+      md5: 3324a8f1d70c51f8d2f87e4aaba290d7.dir
+      size: 26646
+      nfiles: 10
+    params:
+      params.yaml:
+        infer:
+          confidence_threshold: 0.01
+    outs:
+    - path: data/07_model_output/rfdetr-nano-r1024x576/test_predictions.json
+      hash: md5
+      md5: c1ea8ba3697a6fa90ea3417936ac238f
+      size: 36663944
+    - path: data/07_model_output/rfdetr-nano-r1024x576/val_predictions.json
+      hash: md5
+      md5: f43eb231c479b3905b100968c12f0b0a
+      size: 12289778
+  infer@rfdetr-nano-r800x448:
+    cmd: uv run python scripts/infer.py --data-dir data/01_raw/datasets/val 
+      --checkpoint data/06_models/rfdetr-nano-r800x448/checkpoint_best_total.pth
+      --short-side 448 --confidence-threshold 0.01 --output-file 
+      data/07_model_output/rfdetr-nano-r800x448/val_predictions.json && uv run 
+      python scripts/infer.py --data-dir data/01_raw/datasets/test --checkpoint 
+      data/06_models/rfdetr-nano-r800x448/checkpoint_best_total.pth --short-side
+      448 --confidence-threshold 0.01 --output-file 
+      data/07_model_output/rfdetr-nano-r800x448/test_predictions.json
+    deps:
+    - path: data/01_raw/datasets/test
+      hash: md5
+      md5: c08ee6de8a758396797ac41884610d6d.dir
+      size: 444138785
+      nfiles: 7851
+    - path: data/01_raw/datasets/val
+      hash: md5
+      md5: bf5b0e5622a3997ffd413ea589412f2b.dir
+      size: 162950737
+      nfiles: 2855
+    - path: data/06_models/rfdetr-nano-r800x448/checkpoint_best_total.pth
+      hash: md5
+      md5: ac47f005007d32d25f335d302a13b87b
+      size: 121100857
+    - path: scripts/infer.py
+      hash: md5
+      md5: 59e3c45b45f933143631ee4e28f3dc07
+      size: 2453
+    - path: src/rfdetr_nano_resolution
+      hash: md5
+      md5: 3324a8f1d70c51f8d2f87e4aaba290d7.dir
+      size: 26646
+      nfiles: 10
+    params:
+      params.yaml:
+        infer:
+          confidence_threshold: 0.01
+    outs:
+    - path: data/07_model_output/rfdetr-nano-r800x448/test_predictions.json
+      hash: md5
+      md5: 8f323e812cb657e793d4dc360b7a54d5
+      size: 18816135
+    - path: data/07_model_output/rfdetr-nano-r800x448/val_predictions.json
+      hash: md5
+      md5: 1a7873a2a17a9275820fea1cd93047df
+      size: 8902683
+  export@rfdetr-nano-r1024x576:
+    cmd: uv run python scripts/export_onnx.py --checkpoint 
+      data/06_models/rfdetr-nano-r1024x576/checkpoint_best_total.pth 
+      --short-side 576 --frame-width 1280 --frame-height 720 --output-dir 
+      data/06_models/rfdetr-nano-r1024x576_onnx
+    deps:
+    - path: data/06_models/rfdetr-nano-r1024x576/checkpoint_best_total.pth
+      hash: md5
+      md5: f94333f68a0d59344c3722b418c35faf
+      size: 121887353
+    - path: scripts/export_onnx.py
+      hash: md5
+      md5: 497ebf5e870c955fc5832dcaefb3f53a
+      size: 2443
+    - path: src/rfdetr_nano_resolution
+      hash: md5
+      md5: 3324a8f1d70c51f8d2f87e4aaba290d7.dir
+      size: 26646
+      nfiles: 10
+    params:
+      params.yaml:
+        export:
+          frame_width: 1280
+          frame_height: 720
+    outs:
+    - path: data/06_models/rfdetr-nano-r1024x576_onnx
+      hash: md5
+      md5: 02d5c6c02cd2d30deaa46c3ff8cb8c3a.dir
+      size: 141633128
+      nfiles: 2
+  export@rfdetr-nano-r800x448:
+    cmd: uv run python scripts/export_onnx.py --checkpoint 
+      data/06_models/rfdetr-nano-r800x448/checkpoint_best_total.pth --short-side
+      448 --frame-width 1280 --frame-height 720 --output-dir 
+      data/06_models/rfdetr-nano-r800x448_onnx
+    deps:
+    - path: data/06_models/rfdetr-nano-r800x448/checkpoint_best_total.pth
+      hash: md5
+      md5: ac47f005007d32d25f335d302a13b87b
+      size: 121100857
+    - path: scripts/export_onnx.py
+      hash: md5
+      md5: 497ebf5e870c955fc5832dcaefb3f53a
+      size: 2443
+    - path: src/rfdetr_nano_resolution
+      hash: md5
+      md5: 3324a8f1d70c51f8d2f87e4aaba290d7.dir
+      size: 26646
+      nfiles: 10
+    params:
+      params.yaml:
+        export:
+          frame_width: 1280
+          frame_height: 720
+    outs:
+    - path: data/06_models/rfdetr-nano-r800x448_onnx
+      hash: md5
+      md5: c858527de869dbae2fe25af4925795f3.dir
+      size: 138841384
+      nfiles: 2
+  evaluate@rfdetr-nano-r1024x576:
+    cmd: uv run --frozen --project ../detector-leaderboard python 
+      ../detector-leaderboard/scripts/evaluate.py --model-name 
+      rfdetr-nano-r1024x576 --val-predictions 
+      data/07_model_output/rfdetr-nano-r1024x576/val_predictions.json --val-dir 
+      data/01_raw/datasets/val --test-predictions 
+      data/07_model_output/rfdetr-nano-r1024x576/test_predictions.json 
+      --test-dir data/01_raw/datasets/test --output-dir 
+      data/07_model_output/rfdetr-nano-r1024x576 --iou-threshold 0.1 --conf-min 
+      0.01 --conf-max 0.95 --conf-step 0.01
+    deps:
+    - path: ../detector-leaderboard/scripts/evaluate.py
+      hash: md5
+      md5: 416bfd6aa1e28a8f3605ac7087f8a77b
+      size: 4537
+    - path: ../detector-leaderboard/src/detector_leaderboard
+      hash: md5
+      md5: cdd691a5babb013caf32a96448dfbdd3.dir
+      size: 139166
+      nfiles: 24
+    - path: data/01_raw/datasets/test
+      hash: md5
+      md5: c08ee6de8a758396797ac41884610d6d.dir
+      size: 444138785
+      nfiles: 7851
+    - path: data/01_raw/datasets/val
+      hash: md5
+      md5: bf5b0e5622a3997ffd413ea589412f2b.dir
+      size: 162950737
+      nfiles: 2855
+    - path: data/07_model_output/rfdetr-nano-r1024x576/test_predictions.json
+      hash: md5
+      md5: c1ea8ba3697a6fa90ea3417936ac238f
+      size: 36663944
+    - path: data/07_model_output/rfdetr-nano-r1024x576/val_predictions.json
+      hash: md5
+      md5: f43eb231c479b3905b100968c12f0b0a
+      size: 12289778
+    params:
+      params.yaml:
+        evaluate:
+          iou_threshold: 0.1
+          conf_min: 0.01
+          conf_max: 0.95
+          conf_step: 0.01
+          max_gap_min: 30
+    outs:
+    - path: data/07_model_output/rfdetr-nano-r1024x576/metrics.json
+      hash: md5
+      md5: 1e349ae70c809b8ad7a5544c15354868
+      size: 613
+  evaluate@rfdetr-nano-r800x448:
+    cmd: uv run --frozen --project ../detector-leaderboard python 
+      ../detector-leaderboard/scripts/evaluate.py --model-name 
+      rfdetr-nano-r800x448 --val-predictions 
+      data/07_model_output/rfdetr-nano-r800x448/val_predictions.json --val-dir 
+      data/01_raw/datasets/val --test-predictions 
+      data/07_model_output/rfdetr-nano-r800x448/test_predictions.json --test-dir
+      data/01_raw/datasets/test --output-dir 
+      data/07_model_output/rfdetr-nano-r800x448 --iou-threshold 0.1 --conf-min 
+      0.01 --conf-max 0.95 --conf-step 0.01
+    deps:
+    - path: ../detector-leaderboard/scripts/evaluate.py
+      hash: md5
+      md5: 416bfd6aa1e28a8f3605ac7087f8a77b
+      size: 4537
+    - path: ../detector-leaderboard/src/detector_leaderboard
+      hash: md5
+      md5: cdd691a5babb013caf32a96448dfbdd3.dir
+      size: 139166
+      nfiles: 24
+    - path: data/01_raw/datasets/test
+      hash: md5
+      md5: c08ee6de8a758396797ac41884610d6d.dir
+      size: 444138785
+      nfiles: 7851
+    - path: data/01_raw/datasets/val
+      hash: md5
+      md5: bf5b0e5622a3997ffd413ea589412f2b.dir
+      size: 162950737
+      nfiles: 2855
+    - path: data/07_model_output/rfdetr-nano-r800x448/test_predictions.json
+      hash: md5
+      md5: 8f323e812cb657e793d4dc360b7a54d5
+      size: 18816135
+    - path: data/07_model_output/rfdetr-nano-r800x448/val_predictions.json
+      hash: md5
+      md5: 1a7873a2a17a9275820fea1cd93047df
+      size: 8902683
+    params:
+      params.yaml:
+        evaluate:
+          iou_threshold: 0.1
+          conf_min: 0.01
+          conf_max: 0.95
+          conf_step: 0.01
+          max_gap_min: 30
+    outs:
+    - path: data/07_model_output/rfdetr-nano-r800x448/metrics.json
+      hash: md5
+      md5: ddd5f32fc59be8527dc4e4dc2b18ce72
+      size: 612
+  sequence_report:
+    cmd: uv run --frozen --project ../detector-leaderboard python 
+      ../detector-leaderboard/scripts/evaluate_sequences.py --split test 
+      --data-root data/01_raw/datasets --results-dir data/07_model_output 
+      --predictions-root data/07_model_output --report-dir data/08_reporting 
+      --iou-threshold 0.1 --max-gap-min 30
+    deps:
+    - path: ../detector-leaderboard/scripts/evaluate_sequences.py
+      hash: md5
+      md5: 67c15ea9785612847e7f8a317f72713d
+      size: 8080
+    - path: ../detector-leaderboard/src/detector_leaderboard
+      hash: md5
+      md5: cdd691a5babb013caf32a96448dfbdd3.dir
+      size: 139166
+      nfiles: 24
+    - path: data/01_raw/datasets/test
+      hash: md5
+      md5: c08ee6de8a758396797ac41884610d6d.dir
+      size: 444138785
+      nfiles: 7851
+    - path: data/01_raw/datasets/val
+      hash: md5
+      md5: bf5b0e5622a3997ffd413ea589412f2b.dir
+      size: 162950737
+      nfiles: 2855
+    - path: data/07_model_output
+      hash: md5
+      md5: 9def3a4a80f868be0f64e27d0b8c6b1f.dir
+      size: 76918826
+      nfiles: 13
+    params:
+      params.yaml:
+        evaluate:
+          iou_threshold: 0.1
+          conf_min: 0.01
+          conf_max: 0.95
+          conf_step: 0.01
+          max_gap_min: 30
+    outs:
+    - path: data/08_reporting/sequence_leaderboard.json
+      hash: md5
+      md5: ed581a676a6ffd94d2c7297f2436f17a
+      size: 5157
+    - path: data/08_reporting/sequence_leaderboard.txt
+      hash: md5
+      md5: 682dd9fe432f4e133336d7a5a63fa88f
+      size: 1818

@@ -1,0 +1,14 @@
+md5: 1fc6c1df27b4fc41157510cfa8312c4e
+frozen: true
+deps:
+- path: data/processed/yolo_test/images/test
+  repo:
+    url: https://github.com/pyronear/pyro-dataset
+    rev: v4.7.0
+    rev_lock: f1feaf26a1f5eaf70418d755f8bf65b0d698e030
+outs:
+- md5: fe5149b682395354f21c7d511abd8f93.dir
+  size: 444017988
+  nfiles: 3924
+  hash: md5
+  path: images

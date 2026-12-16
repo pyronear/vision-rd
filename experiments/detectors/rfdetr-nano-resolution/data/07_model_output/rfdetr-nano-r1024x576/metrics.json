@@ -1,0 +1,23 @@
+{
+  "model_name": "rfdetr-nano-r1024x576",
+  "conf_threshold": 0.34,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1867,
+  "box_fp": 166,
+  "box_fn": 369,
+  "precision": 0.9183472700442695,
+  "recall": 0.8349731663685152,
+  "f1": 0.8746779105176856,
+  "background_frames_fired": 121,
+  "image_fpr": 0.06167176350662589,
+  "mean_fp_per_background_frame": 0.06472986748216106,
+  "precision_at_recall": {
+    "0.95": 0.41773147238057795,
+    "0.98": 0.17786432976306393,
+    "0.99": 0.08865574820806471
+  },
+  "mean_iou": 0.7167510474236107,
+  "baseline": false
+}

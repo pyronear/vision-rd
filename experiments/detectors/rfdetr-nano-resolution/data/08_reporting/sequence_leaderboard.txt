@@ -1,0 +1,15 @@
+Sequence-level test metrics (max gap 30 min): 240 smoke sequences, 825 background sequences.
+P_all = TP boxes / all boxes sent (smoke AND background frames); FP/bg = boxes per background frame; sFPR = background sequences with a box.
+[threshold read off this split (optimistic)]
+Model                                Base | op:  seqR missed |      seqR>=0.95       |      seqR>=0.98       |      seqR>=0.99      
+                                          |                  | P_all FP/bg sFPR conf | P_all FP/bg sFPR conf | P_all FP/bg sFPR conf
+------------------------------------------------------------------------------------------------------------------------------------
+rfdetr-nano-r1024x576                     | op: 0.983      4 | 0.946  0.03 0.05 0.54 | 0.889  0.06 0.08 0.38 | 0.600  0.22 0.19 0.16
+rfdetr-nano-r800x448                      | op: 0.946     13 | 0.846  0.07 0.07 0.35 | 0.602  0.19 0.15 0.16 | 0.398  0.41 0.21 0.09
+
+[threshold calibrated on val, applied here (deployment-like); testR = sequence recall actually reached on this split]
+Model                                Base | op:  seqR missed |         seqR>=0.95          |         seqR>=0.98          |         seqR>=0.99         
+                                          |                  | P_all FP/bg sFPR conf testR | P_all FP/bg sFPR conf testR | P_all FP/bg sFPR conf testR
+------------------------------------------------------------------------------------------------------------------------------------------------------
+rfdetr-nano-r1024x576                     | op: 0.983      4 | 0.942  0.03 0.05 0.52 0.967 | 0.927  0.04 0.06 0.46 0.979 | 0.916  0.04 0.07 0.44 0.979
+rfdetr-nano-r800x448                      | op: 0.946     13 | 0.854  0.07 0.07 0.36 0.946 | 0.532  0.25 0.17 0.13 0.983 | 0.103  2.68 0.36 0.03 0.996

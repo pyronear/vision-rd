@@ -1,0 +1,23 @@
+{
+  "model_name": "rfdetr-onnx-model_1024x576_int8",
+  "conf_threshold": 0.39,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1768,
+  "box_fp": 101,
+  "box_fn": 468,
+  "precision": 0.9459604066345639,
+  "recall": 0.7906976744186046,
+  "f1": 0.8613885505481121,
+  "background_frames_fired": 92,
+  "image_fpr": 0.046890927624872576,
+  "mean_fp_per_background_frame": 0.047400611620795105,
+  "precision_at_recall": {
+    "0.95": 0.4016254016254016,
+    "0.98": 0.1854170191169007,
+    "0.99": 0.10734025016968875
+  },
+  "mean_iou": 0.7211815791498685,
+  "baseline": false
+}
