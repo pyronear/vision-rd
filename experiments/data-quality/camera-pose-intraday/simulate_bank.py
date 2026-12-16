@@ -26,6 +26,8 @@ _spec.loader.exec_module(reg)
 
 DATA = Path(sys.argv[2])
 TRUTH = 0.7
+# camera coordinates are not in the downloaded data: a point in the middle of the sites (sun times within ~25 min)
+SITE = (49.0, 3.5)
 
 
 def best(regs, refs, names):
@@ -65,8 +67,9 @@ def run_pose(job):
             if r is not None:
                 rec.update({f"{kind}_dx": r[0] * w, f"{kind}_dy": r[1] * h, f"{kind}_cc": r[2]})
         out.append(rec)
-        # sparse frames: each one is taken at its slot's refresh hour (t is UTC)
-        bank.refresh(frame, t.replace(hour=reg.REFRESH_HOUR[reg.slot_of(t)]))
+        # sparse frames: each one stands for its closest slot, taken at the slot's time (t is UTC)
+        times = reg.slot_times(t.date(), *SITE)
+        bank.refresh(frame, min(times.values(), key=lambda s: abs(s - t.tz_localize("UTC"))), *SITE)
     return out
 
 

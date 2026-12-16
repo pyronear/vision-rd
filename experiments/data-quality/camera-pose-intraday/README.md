@@ -176,8 +176,11 @@ Compared with the API image alone; truth = API image registration with cc ≥ 0.
 A first version chained references (a night reference linked to the evening one, itself linked to the API image):
 chains reached 8 registrations, could only be checked where the API image also matched (2 hops: 5 % of frames
 > 5 px off), and a wrong link would be passed on to every later reference. Linking each reference directly to
-the API image cost only 1.5 points, so the engine now does that, with 3 daytime slots in UTC (morning < 10 h,
-midday 10–14 h, evening ≥ 14 h, retaken at 8, 12 and 15 h): night frames are skipped by the engine anyway.
+the API image cost only 1.5 points, so the engine now does that, with 3 daytime slots timed on the sun at the
+camera (1 h after sunrise, solar noon, 1 h before sunset; fixed hours would put a 16:00 reference in midday
+light in June and at dusk in December). Night frames are skipped by the engine anyway. The replay uses one point
+in the middle of the sites for the sun times; with about one frame per pose, month and slot, it cannot tell
+sun-timed slots from fixed UTC hours (81.3 % both): that needs the daily patrol frames of shadow mode.
 
 | | Measured | Error p95 (truth frames) | > 3 px |
 | --- | ---: | ---: | ---: |
