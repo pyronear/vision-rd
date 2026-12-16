@@ -6,6 +6,8 @@ over a flat YOLO split:
 * **Box-level precision / recall / F1** on frames that carry ground-truth boxes.
   Predicted boxes are greedily matched to GT boxes by descending confidence, a
   match requiring ``IoU >= iou_threshold``.
+* **Mean IoU** of the matched (true-positive) prediction/GT pairs — how tightly
+  the detected boxes localize the smoke, given they were counted as hits.
 * **Image-level false-positive rate** on background frames (empty/no GT label).
   A background frame "fires" if it has any detection at ``conf >= conf_threshold``.
 
@@ -42,23 +44,19 @@ def iou_xywhn(a: Detection, b: Detection) -> float:
     return inter / union
 
 
-def match_frame(
+def _greedy_match(
     preds: Sequence[Detection],
     gts: Sequence[Detection],
     iou_threshold: float,
-) -> tuple[int, int, int]:
-    """Greedily match predictions to ground-truth boxes for a single frame.
+) -> list[float]:
+    """Greedy confidence-ordered matching; returns the IoU of each matched pair.
 
     Predictions are considered in descending confidence order. Each prediction
     claims the highest-IoU unmatched GT box whose ``IoU >= iou_threshold``.
-    Matching is class-agnostic.
-
-    Returns:
-        ``(tp, fp, fn)`` where ``tp`` = matched predictions, ``fp`` = unmatched
-        predictions, and ``fn`` = unmatched GT boxes.
+    Matching is class-agnostic. ``len(result)`` is the number of true positives.
     """
     matched_gt: set[int] = set()
-    tp = 0
+    matched_ious: list[float] = []
     for pred in sorted(preds, key=lambda d: d.confidence, reverse=True):
         best_iou = iou_threshold
         best_gt = -1
@@ -71,10 +69,25 @@ def match_frame(
                 best_gt = gi
         if best_gt >= 0:
             matched_gt.add(best_gt)
-            tp += 1
-    fp = len(preds) - tp
-    fn = len(gts) - len(matched_gt)
-    return tp, fp, fn
+            matched_ious.append(best_iou)
+    return matched_ious
+
+
+def match_frame(
+    preds: Sequence[Detection],
+    gts: Sequence[Detection],
+    iou_threshold: float,
+) -> tuple[int, int, int]:
+    """Greedily match predictions to ground-truth boxes for a single frame.
+
+    See :func:`_greedy_match` for the matching rule.
+
+    Returns:
+        ``(tp, fp, fn)`` where ``tp`` = matched predictions, ``fp`` = unmatched
+        predictions, and ``fn`` = unmatched GT boxes.
+    """
+    tp = len(_greedy_match(preds, gts, iou_threshold))
+    return tp, len(preds) - tp, len(gts) - tp
 
 
 def _match_labels(
@@ -200,6 +213,7 @@ def compute_detection_metrics(
     }
 
     box_tp = box_fp = box_fn = 0
+    matched_iou_sum = 0.0
     num_frames_with_gt = 0
     num_background_frames = 0
     background_frames_fired = 0
@@ -210,10 +224,12 @@ def compute_detection_metrics(
 
         if frame.gt_boxes:
             num_frames_with_gt += 1
-            tp, fp, fn = match_frame(preds, frame.gt_boxes, iou_threshold)
+            ious = _greedy_match(preds, frame.gt_boxes, iou_threshold)
+            tp = len(ious)
+            matched_iou_sum += sum(ious)
             box_tp += tp
-            box_fp += fp
-            box_fn += fn
+            box_fp += len(preds) - tp
+            box_fn += len(frame.gt_boxes) - tp
         else:
             num_background_frames += 1
             background_detections_total += len(preds)
@@ -238,6 +254,8 @@ def compute_detection_metrics(
         else 0.0
     )
 
+    mean_iou = matched_iou_sum / box_tp if box_tp > 0 else None
+
     return DetectionMetrics(
         model_name=model_name,
         conf_threshold=conf_threshold,
@@ -253,6 +271,7 @@ def compute_detection_metrics(
         background_frames_fired=background_frames_fired,
         image_fpr=image_fpr,
         mean_fp_per_background_frame=mean_fp_per_background_frame,
+        mean_iou=mean_iou,
     )
 
 

@@ -125,6 +125,32 @@ def test_compute_metrics_end_to_end(tmp_path):
     assert m.background_frames_fired == 1
     assert m.image_fpr == 0.5
     assert m.mean_fp_per_background_frame == 0.5
+    assert m.mean_iou == pytest.approx(1.0)  # the single TP is a perfect overlap
+
+
+def test_mean_iou_averages_matched_pairs_only(tmp_path):
+    gt = _det(0.25, 0.25, 0.5, 0.5)
+    shifted = _det(0.50, 0.50, 0.5, 0.5, 0.9)  # IoU 0.0625/0.4375 with gt
+    data_dir, predictions_path = _build_split(
+        tmp_path,
+        frames=[
+            {"stem": "f0", "gt": [gt], "preds": [_det(0.25, 0.25, 0.5, 0.5, 0.9)]},
+            {"stem": "f1", "gt": [gt], "preds": [shifted]},
+            # Unmatched FP must not drag the mean down.
+            {"stem": "f2", "gt": [gt], "preds": [_det(0.9, 0.9, 0.05, 0.05, 0.9)]},
+        ],
+    )
+    m = compute_detection_metrics("d", data_dir, predictions_path, 0.2, 0.1)
+    assert m.box_tp == 2
+    assert m.mean_iou == pytest.approx((1.0 + 0.0625 / 0.4375) / 2)
+
+
+def test_mean_iou_is_none_without_true_positives(tmp_path):
+    data_dir, predictions_path = _build_split(
+        tmp_path, frames=[{"stem": "f0", "gt": [_det(0.5, 0.5, 0.2, 0.2)], "preds": []}]
+    )
+    m = compute_detection_metrics("d", data_dir, predictions_path, 0.2, 0.5)
+    assert m.mean_iou is None
 
 
 def test_conf_threshold_filters_low_confidence_predictions(tmp_path):

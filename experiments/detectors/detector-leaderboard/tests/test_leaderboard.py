@@ -110,3 +110,16 @@ def test_profile_columns_and_merge():
     assert "model_name" not in yolo_row["profile"]  # de-duplicated
     noprof_row = next(r for r in data if r["model_name"] == "no-prof")
     assert "profile" not in noprof_row
+
+
+def test_table_shows_baseline_flag_and_mean_iou():
+    base = _entry("prod", 0.9, 0.8, 0.85, 0.1)
+    base.metrics.baseline = True
+    base.metrics.mean_iou = 0.6123
+    other = _entry("trained", 0.8, 0.8, 0.80, 0.1)  # mean_iou None -> "-"
+    lines = format_table(sort_entries([base, other], "f1")).splitlines()
+    assert "Baseline" in lines[0] and "mIoU" in lines[0]
+    prod_row = next(line for line in lines if "prod" in line)
+    trained_row = next(line for line in lines if "trained" in line)
+    assert "yes" in prod_row and "0.6123" in prod_row
+    assert "yes" not in trained_row

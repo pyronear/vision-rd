@@ -58,6 +58,11 @@ def main() -> None:
     parser.add_argument("--conf-min", type=float, default=0.01)
     parser.add_argument("--conf-max", type=float, default=0.95)
     parser.add_argument("--conf-step", type=float, default=0.01)
+    parser.add_argument(
+        "--baseline",
+        action="store_true",
+        help="Flag this detector as a Pyronear production baseline.",
+    )
     args = parser.parse_args()
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -96,7 +101,9 @@ def main() -> None:
         args.iou_threshold,
         RECALL_TARGETS,
     )
-    metrics = dataclasses.replace(metrics, precision_at_recall=par)
+    metrics = dataclasses.replace(
+        metrics, precision_at_recall=par, baseline=args.baseline
+    )
     logger.info(
         "%s: precision@recall %s",
         args.model_name,
@@ -107,12 +114,13 @@ def main() -> None:
     metrics_path.write_text(json.dumps(dataclasses.asdict(metrics), indent=2))
     logger.info("Saved metrics to %s", metrics_path)
     logger.info(
-        "%s @conf=%.3f: P=%.4f R=%.4f F1=%.4f | image_fpr=%.4f",
+        "%s @conf=%.3f: P=%.4f R=%.4f F1=%.4f mIoU=%s | image_fpr=%.4f",
         metrics.model_name,
         metrics.conf_threshold,
         metrics.precision,
         metrics.recall,
         metrics.f1,
+        f"{metrics.mean_iou:.4f}" if metrics.mean_iou is not None else "n/a",
         metrics.image_fpr,
     )
 

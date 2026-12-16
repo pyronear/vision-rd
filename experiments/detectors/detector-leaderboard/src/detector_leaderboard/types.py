@@ -71,6 +71,11 @@ class DetectionMetrics:
             (value is the best precision while keeping recall >= the key, or
             ``None`` if that recall is unreachable). Useful when recall is
             enforced downstream and precision is what we optimize for.
+        mean_iou: Mean IoU of the true-positive (matched) prediction/GT pairs
+            at the operating confidence — localization tightness of the hits
+            (``None`` when there are no true positives).
+        baseline: ``True`` for the Pyronear production YOLO releases that
+            serve as reference baselines (vs. detectors trained here).
     """
 
     model_name: str
@@ -88,6 +93,8 @@ class DetectionMetrics:
     image_fpr: float
     mean_fp_per_background_frame: float
     precision_at_recall: dict[str, float | None] = field(default_factory=dict)
+    mean_iou: float | None = None
+    baseline: bool = False
 
 
 @dataclass

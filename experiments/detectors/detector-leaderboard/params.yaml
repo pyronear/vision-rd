@@ -1,9 +1,55 @@
 # --- Detector registries -------------------------------------------------
-# ultralytics_detectors: pretrained YOLO weights downloaded from HF Hub.
-# Each key is the output dir name and the leaderboard model_name.
+# ultralytics_detectors: Pyronear production YOLO releases, downloaded from HF
+# Hub at a pinned revision (git tag). All are flagged as *baselines* on the
+# leaderboard. Each key is the output dir name and the leaderboard model_name.
+# pyronear/yolov11s carries every yolo11s release as a tag; v5.0.0 has no
+# weights. (The old pyronear/yolo11s_nimble-narwhal_v6.0.0 repo is gone — its
+# weights are byte-identical to pyronear/yolov11s@v6.0.0.) pyronear/yolov11n is
+# excluded: it is the stock 80-class COCO yolo11n, not a smoke detector.
 ultralytics_detectors:
+  yolo11s-tenacious-tiger-v8.3.0:
+    model_repo: pyronear/yolov11s
+    revision: v8.3.0
+    model_filename: best.pt
+  yolo11s-swift-swallow-v8.2.0:
+    model_repo: pyronear/yolov11s
+    revision: v8.2.0
+    model_filename: best.pt
+  yolo11s-rapid-raccoon-v8.1.0:
+    model_repo: pyronear/yolov11s
+    revision: v8.1.0
+    model_filename: best.pt
+  yolo11s-quick-quokka-v8.0.0:
+    model_repo: pyronear/yolov11s
+    revision: v8.0.0
+    model_filename: best.pt
+  yolo11s-plucky-pelican-v7.1.0:
+    model_repo: pyronear/yolov11s
+    revision: v7.1.0
+    model_filename: best.pt
+  yolo11s-orbital-owl-v7.0.0:
+    model_repo: pyronear/yolov11s
+    revision: v7.0.0
+    model_filename: best.pt
   yolo11s-nimble-narwhal-v6.0.0:
-    model_repo: pyronear/yolo11s_nimble-narwhal_v6.0.0
+    model_repo: pyronear/yolov11s
+    revision: v6.0.0
+    model_filename: best.pt
+  yolo11s-mighty-mongoose-v5.1.0:
+    model_repo: pyronear/yolov11s
+    revision: v5.1.0
+    model_filename: yolo11s_mighty-mongoose_v5.1.0.pt
+  yolo11s-colorful-chameleon-v3.0.0:
+    model_repo: pyronear/yolov11s
+    revision: v3.0.0
+    model_filename: yolo11s_colorful-chameleon_v3.0.0_7bd9f32.pt
+  yolo11s-legacy:
+    model_repo: pyronear/yolov11s
+    revision: legacy
+    model_filename: yolov11s.pt
+  yolo11s-sensitive-detector-v1.1.0:
+    model_repo: pyronear/yolo11s_sensitive-detector
+    revision: v1.1.0
     model_filename: best.pt
 
 # dfine_detectors: D-FINE checkpoints finetuned here on the training split.

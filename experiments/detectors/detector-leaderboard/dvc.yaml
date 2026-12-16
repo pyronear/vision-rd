@@ -6,6 +6,7 @@ stages:
       cmd: >-
         uv run python scripts/prepare.py
         --model-repo ${item.model_repo}
+        --revision ${item.revision}
         --model-filename ${item.model_filename}
         --output-model-dir data/01_raw/models/${key}
       deps:
@@ -149,6 +150,7 @@ stages:
         --conf-min ${evaluate.conf_min}
         --conf-max ${evaluate.conf_max}
         --conf-step ${evaluate.conf_step}
+        --baseline
       deps:
         - scripts/evaluate.py
         - src/detector_leaderboard

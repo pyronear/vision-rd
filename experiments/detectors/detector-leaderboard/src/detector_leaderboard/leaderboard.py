@@ -37,18 +37,21 @@ def sort_entries(
 def format_table(entries: list[LeaderboardEntry]) -> str:
     """Format entries as an aligned plain-text table.
 
-    Accuracy columns are always shown; efficiency columns (Params, GFLOPs,
-    Latency, GPU mem, input size) are shown when at least one entry has a
-    profile, with ``-`` for entries that lack one.
+    Accuracy columns are always shown (``Baseline`` marks Pyronear production
+    releases; ``mIoU`` is the mean IoU of matched boxes); efficiency columns
+    (Params, GFLOPs, Latency, GPU mem, input size) are shown when at least one
+    entry has a profile, with ``-`` for entries that lack one.
     """
     show_profile = any(e.profile is not None for e in entries)
 
     headers = [
         "Rank",
         "Model",
+        "Baseline",
         "Precision",
         "Recall",
         "F1",
+        "mIoU",
         "P@R.95",
         "P@R.98",
         "P@R.99",
@@ -68,9 +71,11 @@ def format_table(entries: list[LeaderboardEntry]) -> str:
         row = [
             str(i),
             m.model_name,
+            "yes" if m.baseline else "",
             f"{m.precision:.4f}",
             f"{m.recall:.4f}",
             f"{m.f1:.4f}",
+            f"{m.mean_iou:.4f}" if m.mean_iou is not None else "-",
             _par(m, "0.95"),
             _par(m, "0.98"),
             _par(m, "0.99"),

@@ -6,7 +6,7 @@ The test dataset images are imported separately via ``dvc import``.
 
 Usage:
     uv run python scripts/prepare.py \
-        --model-repo pyronear/yolo11s_nimble-narwhal_v6.0.0 \
+        --model-repo pyronear/yolov11s --revision v6.0.0 \
         --model-filename best.pt \
         --output-model-dir data/01_raw/models/yolo11s-nimble-narwhal-v6.0.0
 """
@@ -36,6 +36,12 @@ def main() -> None:
         help="Model filename in the HuggingFace repo.",
     )
     parser.add_argument(
+        "--revision",
+        type=str,
+        default=None,
+        help="Repo revision (git tag/branch/commit) to download; default main.",
+    )
+    parser.add_argument(
         "--output-model-dir",
         type=Path,
         required=True,
@@ -48,10 +54,16 @@ def main() -> None:
     if dst_model.exists():
         logger.info("Model already exists at %s, skipping.", dst_model)
     else:
-        logger.info("Downloading %s from %s...", args.model_filename, args.model_repo)
+        logger.info(
+            "Downloading %s from %s@%s...",
+            args.model_filename,
+            args.model_repo,
+            args.revision or "main",
+        )
         hf_hub_download(
             repo_id=args.model_repo,
             filename=args.model_filename,
+            revision=args.revision,
             local_dir=args.output_model_dir,
         )
         logger.info("Model saved to %s", dst_model)
