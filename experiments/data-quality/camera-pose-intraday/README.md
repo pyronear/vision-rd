@@ -169,24 +169,36 @@ model (U²-Netp, MIT), and 0 to 15 % removed at the bottom ([crop.md](data/seaso
 ### Does the bank drift over time?
 
 `simulate_bank.py` replays pyro-engine's `ReferenceBank` on the 13-month alert frames, pose by pose in time order,
-from the API image: each frame is measured, then offered to the bank as a patrol frame (once a day per 6 h slot).
+from the API image: each day frame is measured, then offered to the bank as a patrol frame (once a day per slot).
 Compared with the API image alone; truth = API image registration with cc ≥ 0.7
-([summary](data/seasons_report/bank_year/summary.md)). 271 poses, 6,245 frames.
+([summary](data/seasons_report/bank_year/summary.md)). 271 poses, 6,177 day frames.
+
+A first version chained references (a night reference linked to the evening one, itself linked to the API image):
+chains reached 8 registrations, could only be checked where the API image also matched (2 hops: 5 % of frames
+> 5 px off), and a wrong link would be passed on to every later reference. Linking each reference directly to
+the API image cost only 1.5 points, so the engine now does that, with 3 daytime slots in UTC (morning < 10 h,
+midday 10–14 h, evening ≥ 14 h, retaken at 8, 12 and 15 h): night frames are skipped by the engine anyway.
 
 | | Measured | Error p95 (truth frames) | > 3 px |
 | --- | ---: | ---: | ---: |
-| API image only | 69.9 % | 0 px | 0 % |
-| Bank (production) | 81.8 % | 0.35 px | 0.18 % |
-| Bank, other references only | – | 0.48 px | 0.28 % |
-| Bank, references linked to the anchor only (max 1 hop) | 80.3 % | 0.35 px | 0.18 % |
+| API image only | 70.5 % | 0 px | 0 % |
+| Bank (3 slots, each linked to the API image) | 81.3 % | 0.2–0.4 px | 0.1 % |
+| Same, slot references only (API image left out) | – | 0.35–0.65 px | 0.3 % |
 
-- No drift: the error stays at p95 0.2–0.4 px every month for 13 months.
-- Chains get long where the API image fails (night): up to 8 registrations from the anchor. They can only be
-  checked where the anchor also matches: 2 hops, 102 frames, p50 0.33 px but 5 % > 5 px.
-- Checked by eye on frames only the bank measures (3–8 hops): the shifted reference lands on the frame
-  (e.g. pose 10, 4 hops, chimneys and skyline aligned after a 3.0, −8.4 px shift).
-- Linking new references to the anchor only costs 1.5 points of measured frames and removes the chains: no
-  position is then more than one registration away from the API image.
+No drift: the error stays the same every month for 13 months.
+
+### Time of day or lighting?
+
+`analyze_lighting.py`: 7,884 pairs of day frames of the same pose less than 7 days apart (dense north-limburg and
+snow-valley alerts, Sep–Dec), registered with the engine code ([lighting.md](data/seasons_report/lighting.md)).
+Contrast (std of gray below the skyline) stands for sun vs overcast.
+
+- Lighting matters most when it changes a lot: within 1 h of time of day, 96 % register with a similar contrast,
+  87 % with a 30–60 % contrast gap, 71 % above 60 % (sun vs overcast).
+- Time of day matters gradually: with a similar contrast, 96 % within 1 h, 91 % at 2–3 h, 87–89 % at 3–6 h,
+  82 % at 6 h or more (morning vs evening: 80 %).
+- Both together are worst: 47–49 % with 4 h or more and a contrast gap above 60 %.
+- A midday frame (11–13 h UTC) registers 99 % of 13 h frames, 94 % at 14 h, 89 % at 15 h, 85 % at 16 h.
 
 ### Proposed production design
 
