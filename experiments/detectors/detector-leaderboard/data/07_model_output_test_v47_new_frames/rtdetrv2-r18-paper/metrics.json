@@ -1,0 +1,23 @@
+{
+  "model_name": "rtdetrv2-r18-paper",
+  "conf_threshold": 0.01,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1262,
+  "num_background_frames": 657,
+  "box_tp": 1169,
+  "box_fp": 377,
+  "box_fn": 252,
+  "precision": 0.7561448900388098,
+  "recall": 0.8226600985221675,
+  "f1": 0.7880013481631277,
+  "background_frames_fired": 342,
+  "image_fpr": 0.5205479452054794,
+  "mean_fp_per_background_frame": 0.741248097412481,
+  "precision_at_recall": {
+    "0.95": null,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7093725230834289,
+  "baseline": false
+}

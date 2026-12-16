@@ -1,0 +1,23 @@
+{
+  "model_name": "deimv2-s",
+  "conf_threshold": 0.4,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1771,
+  "box_fp": 282,
+  "box_fn": 465,
+  "precision": 0.8626400389673649,
+  "recall": 0.7920393559928444,
+  "f1": 0.8258335276288179,
+  "background_frames_fired": 177,
+  "image_fpr": 0.09021406727828746,
+  "mean_fp_per_background_frame": 0.09378185524974515,
+  "precision_at_recall": {
+    "0.95": 0.1957623215108245,
+    "0.98": 0.04508896431142651,
+    "0.99": null
+  },
+  "mean_iou": 0.7298540949376048,
+  "baseline": false
+}

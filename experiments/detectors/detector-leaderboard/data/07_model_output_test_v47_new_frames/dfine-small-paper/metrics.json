@@ -1,0 +1,23 @@
+{
+  "model_name": "dfine-small-paper",
+  "conf_threshold": 0.4,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1262,
+  "num_background_frames": 657,
+  "box_tp": 990,
+  "box_fp": 109,
+  "box_fn": 431,
+  "precision": 0.9008189262966333,
+  "recall": 0.6966924700914848,
+  "f1": 0.7857142857142857,
+  "background_frames_fired": 179,
+  "image_fpr": 0.2724505327245053,
+  "mean_fp_per_background_frame": 0.2968036529680365,
+  "precision_at_recall": {
+    "0.95": null,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7093979701042694,
+  "baseline": false
+}

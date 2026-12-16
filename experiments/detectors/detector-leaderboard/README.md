@@ -17,8 +17,9 @@ so detector checkpoints can be compared head-to-head on the same frame-level ben
 Several detector families are compared on the same frame-level benchmark. Each is a registry in
 `params.yaml`; all run at **1024px** (matching the production YOLO's input):
 
-- **ultralytics** (`ultralytics_detectors`): pretrained YOLO `.pt` weights from HuggingFace Hub (the
-  production smoke detector).
+- **ultralytics** (`ultralytics_detectors`): the Pyronear production YOLO11s releases, downloaded
+  from HuggingFace Hub at a pinned revision (each `pyronear/yolov11s` git tag, plus the
+  sensitive detector). All are flagged **baseline** on the leaderboard (`evaluate.py --baseline`).
 - **yolo_trained** (`yolo_trained_detectors`): YOLO detectors trained here on our train split with a
   single recipe (1024px, 100 epochs, batch 16, patience 20, seed 42). Includes a **YOLO11s** control
   (same arch as production — checks the data/pipeline reproduce the baseline) and **YOLO26s / YOLO26n**
@@ -78,6 +79,9 @@ accordingly:
 - **Precision / Recall / F1** — box-level, on smoke frames. At the operating confidence, predicted
   boxes are greedily matched to GT boxes by descending confidence, a match requiring
   `IoU ≥ iou_threshold` (matching is class-agnostic).
+- **mIoU** — mean IoU of the matched (true-positive) prediction/GT pairs at the operating
+  confidence: how tightly the hits localize the smoke. Because matching uses a loose
+  `iou_threshold=0.1`, this separates "found it" from "boxed it well".
 - **Image FPR** — image-level false-positive rate on background frames: the fraction that have at
   least one detection at the operating confidence (lower is better).
 - **Mean FP/frame** — mean number of detections per background frame.
@@ -103,41 +107,140 @@ Imported via DVC from [pyro-dataset](https://github.com/pyronear/pyro-dataset)
 - Single class **smoke** (`nc: 1`); out-of-spec class ids are folded to smoke. GT read per frame
   (empty/missing label = background)
 
-## Results
+## Results — v4.7.0 test (primary)
+
+**★ Recommended: `rfdetr-nano-r1024x576`** — RF-DETR-nano trained and run at the camera's 16:9
+aspect (1024×576), from [`../rfdetr-nano-resolution`](../rfdetr-nano-resolution/) (full write-up in
+its [report](../rfdetr-nano-resolution/report/REPORT.md); ONNX FP32/INT8 export included). It is the
+best model on every view we care about: top frame F1 (0.875), the fewest false alarms on background
+(image FPR 0.062), and the best precision at 95 % and 98 % sequence recall, for 152.6 GFLOPs (2.8× a
+YOLO11s, less than half the square 1024² RF-DETR). On a 4-core CPU it runs at ~880 ms / 710 MB in ONNX
+FP32 against ~315 ms / 500 MB for YOLO11s; the Pi measurement is still to do.
+
+This is the split [CONSTRAINTS.md](CONSTRAINTS.md) makes primary: pyro-dataset **v4.7.0** test
+(`test_v47`, 3,924 frames = 1,962 smoke + 1,962 background; 240 smoke and 825 background
+sequences). Models are unchanged (trained on v4.0.0-corrected train/val), confidence is selected on
+val, IoU ≥ 0.1. ⚠ rows are the old-train-set YOLO11s releases (likely saw test frames; not
+comparable). About half of the smoke sequences have training frames from the same camera within 3 h,
+which inflates recall by ~1–5 points for every model alike.
+
+### Sequence level (primary metric)
+
+A smoke sequence (same camera/azimuth, frames ≤ 30 min apart) counts as detected if any frame has a
+box matching the smoke at IoU ≥ 0.1. **P @ seqR** = TP boxes / all boxes sent (smoke *and*
+background frames) at the threshold that reaches that sequence recall, read off the test curve (the
+true value). The last column is deployment-like: the threshold is calibrated on val and applied to
+test, with the sequence recall it actually reaches on test in brackets. Sorted by P @ seqR 0.95.
+
+| Model | Base | Params(M) | GFLOPs | Input | P @ seqR 0.95 | 0.98 | 0.99 | bg seqs alarmed @0.95 / 0.98 / 0.99 (of 825) | val-cal. P @ 0.95 / 0.98 / 0.99 (test seqR reached) |
+| :--- | :---: | ---: | ---: | :---: | ---: | ---: | ---: | :---: | :--- |
+| **rfdetr-nano-r1024x576** ★ recommended |  | 30.4 | 152.6 | 1024x576 | 0.946 | 0.889 | 0.600 | 41 / 63 / 155 | 0.942 (0.967) / 0.927 (0.979) / 0.916 (0.979) |
+| rfdetr-nano |  | 31.5 | 328.7 | 1024 | 0.927 | 0.839 | 0.737 | 47 / 89 / 116 | 0.917 (0.954) / 0.839 (0.983) / 0.760 (0.988) |
+| lwdetr-small-paper |  | 14.2 | 110.2 | 1024 | 0.888 | 0.515 | 0.322 | 91 / 329 / 449 | 0.876 (0.954) / 0.494 (0.983) / 0.082 (1.000) |
+| yolo11s-tenacious-tiger-v8.3.0 (current prod) | ✓ | 9.4 | 55.3 | 1024 | 0.877 | 0.643 | 0.518 | 88 / 229 / 303 | 0.842 (0.963) / 0.673 (0.979) / 0.375 (1.000) |
+| lwdetr-tiny-paper-full |  | 11.7 | 78.0 | 1024 | 0.869 | 0.769 | 0.582 | 95 / 177 / 312 | 0.876 (0.946) / 0.769 (0.983) / 0.290 (1.000) |
+| yolo11s-swift-swallow-v8.2.0 | ✓ | 9.4 | 55.3 | 1024 | 0.864 | 0.773 | 0.692 | 90 / 150 / 207 | 0.803 (0.963) / 0.692 (0.992) / 0.300 (1.000) |
+| deimv2-s |  | 9.7 | 49.3 | 640 | 0.861 | 0.496 | 0.182 | 75 / 243 / 498 | 0.861 (0.950) / 0.599 (0.975) / 0.386 (0.988) |
+| yolo11s-plucky-pelican-v7.1.0 | ✓ | 9.4 | 55.3 | 1024 | 0.849 | 0.622 | 0.498 | 102 / 251 / 309 | 0.730 (0.979) / 0.440 (1.000) / 0.344 (1.000) |
+| yolo11s-colorful-chameleon-v3.0.0 ⚠ | ✓ | 9.4 | 55.3 | 1024 | 0.847 | 0.771 | 0.632 | 124 / 202 / 304 | 0.809 (0.967) / 0.586 (0.996) / 0.571 (0.996) |
+| rfdetr-nano-r800x448 |  | 30.2 | 83.4 | 800x448 | 0.846 | 0.602 | 0.398 | 61 / 120 / 171 | 0.854 (0.946) / 0.532 (0.983) / 0.103 (0.996) |
+| yolo11s-legacy ⚠ | ✓ | 9.4 | 55.3 | 1024 | 0.842 | 0.632 | 0.615 | 134 / 269 / 280 | 0.814 (0.954) / 0.708 (0.963) / 0.667 (0.971) |
+| yolo11s-orbital-owl-v7.0.0 | ✓ | 9.4 | 55.3 | 1024 | 0.833 | 0.705 | 0.651 | 137 / 237 / 262 | 0.764 (0.971) / 0.571 (0.996) / 0.463 (0.996) |
+| dfine-nano-paper |  | 3.7 | 17.9 | 1024 | 0.818 | 0.342 | — | 132 / 408 / — | 0.791 (0.950) / 0.342 (0.983) / — |
+| yolo26s-smoke |  | 9.9 | 58.4 | 1024 | 0.817 | 0.461 | 0.262 | 91 / 206 / 298 | 0.516 (0.979) / — / — |
+| yolo11s-rapid-raccoon-v8.1.0 | ✓ | 9.4 | 55.3 | 1024 | 0.787 | 0.714 | 0.467 | 155 / 208 / 350 | 0.802 (0.946) / 0.629 (0.988) / 0.513 (0.988) |
+| dfine-small-paper |  | 10.2 | 66.4 | 1024 | 0.783 | — | — | 149 / — / — | 0.810 (0.938) / — / — |
+| yolo11s-nimble-narwhal-v6.0.0 | ✓ | 9.4 | 55.3 | 1024 | 0.773 | 0.655 | 0.513 | 182 / 234 / 303 | 0.782 (0.942) / 0.635 (0.983) / 0.464 (0.992) |
+| yolo26n-smoke |  | 2.5 | 15.2 | 1024 | 0.749 | 0.279 | — | 127 / 354 / — | 0.609 (0.971) / 0.228 (0.988) / — |
+| yolo11s-quick-quokka-v8.0.0 | ✓ | 9.4 | 55.3 | 1024 | 0.743 | 0.696 | 0.493 | 186 / 229 / 345 | 0.688 (0.983) / 0.561 (0.988) / 0.382 (0.996) |
+| yolo11s-sensitive-detector-v1.1.0 | ✓ | 9.4 | 55.3 | 1024 | 0.737 | 0.542 | 0.432 | 222 / 422 / 508 | 0.682 (0.979) / 0.469 (0.988) / 0.352 (1.000) |
+| yolo11s-mighty-mongoose-v5.1.0 ⚠ | ✓ | 9.4 | 55.3 | 1024 | 0.703 | 0.382 | 0.382 | 213 / 410 / 410 | 0.886 (0.896) / 0.851 (0.912) / 0.717 (0.946) |
+| rtdetrv2-r18-paper |  | 20.1 | 153.4 | 1024 | 0.479 | 0.479 | 0.479 | 546 / 546 / 546 | 0.479 (1.000) / — / — |
+
+### Frame level (secondary diagnostics)
+
+Box P/R/F1 on smoke frames at the val max-F1 confidence; image FPR = background frames with ≥ 1 box.
+Sequence recall / FPR at the same confidence. GPU efficiency for these rows is in
+`data/08_reporting/test_v47/leaderboard.txt` (RTX 4090, batch 1).
+
+| Rank | Model | Base | conf | Precision | Recall | F1 | mIoU | Image FPR | Seq recall @conf | Seq FPR @conf |
+| ---: | :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | **rfdetr-nano-r1024x576** ★ recommended |  | 0.34 | 0.918 | 0.835 | 0.875 | 0.717 | 0.062 | 0.983 | 0.087 |
+| 2 | yolo11s-colorful-chameleon-v3.0.0 ⚠ | ✓ | 0.23 | 0.880 | 0.863 | 0.872 | 0.769 | 0.234 | 0.988 | 0.304 |
+| 3 | rfdetr-nano |  | 0.40 | 0.938 | 0.813 | 0.871 | 0.729 | 0.078 | 0.975 | 0.092 |
+| 4 | yolo11s-orbital-owl-v7.0.0 | ✓ | 0.24 | 0.885 | 0.837 | 0.860 | 0.738 | 0.204 | 0.975 | 0.267 |
+| 5 | lwdetr-small-paper |  | 0.38 | 0.907 | 0.813 | 0.857 | 0.697 | 0.147 | 0.967 | 0.188 |
+| 6 | yolo11s-tenacious-tiger-v8.3.0 (current prod) | ✓ | 0.26 | 0.890 | 0.819 | 0.853 | 0.727 | 0.135 | 0.975 | 0.179 |
+| 7 | yolo11s-sensitive-detector-v1.1.0 | ✓ | 0.23 | 0.882 | 0.825 | 0.853 | 0.736 | 0.335 | 0.979 | 0.406 |
+| 8 | yolo11s-legacy ⚠ | ✓ | 0.22 | 0.890 | 0.812 | 0.849 | 0.775 | 0.185 | 0.958 | 0.244 |
+| 9 | yolo11s-nimble-narwhal-v6.0.0 | ✓ | 0.21 | 0.865 | 0.831 | 0.848 | 0.711 | 0.210 | 0.975 | 0.253 |
+| 10 | yolo11s-swift-swallow-v8.2.0 | ✓ | 0.23 | 0.886 | 0.809 | 0.846 | 0.742 | 0.166 | 0.983 | 0.198 |
+| 11 | yolo11s-mighty-mongoose-v5.1.0 ⚠ | ✓ | 0.25 | 0.924 | 0.779 | 0.845 | 0.784 | 0.110 | 0.917 | 0.159 |
+| 12 | yolo11s-rapid-raccoon-v8.1.0 | ✓ | 0.24 | 0.886 | 0.804 | 0.843 | 0.744 | 0.200 | 0.975 | 0.241 |
+| 13 | lwdetr-tiny-paper-full |  | 0.46 | 0.924 | 0.767 | 0.838 | 0.701 | 0.130 | 0.975 | 0.171 |
+| 14 | yolo11s-plucky-pelican-v7.1.0 | ✓ | 0.24 | 0.894 | 0.785 | 0.836 | 0.748 | 0.172 | 0.979 | 0.221 |
+| 15 | rfdetr-nano-r800x448 |  | 0.36 | 0.919 | 0.764 | 0.834 | 0.702 | 0.069 | 0.946 | 0.070 |
+| 16 | yolo11s-quick-quokka-v8.0.0 | ✓ | 0.19 | 0.838 | 0.822 | 0.830 | 0.738 | 0.261 | 0.983 | 0.301 |
+| 17 | deimv2-s |  | 0.40 | 0.863 | 0.792 | 0.826 | 0.730 | 0.090 | 0.975 | 0.133 |
+| 18 | dfine-small-paper |  | 0.40 | 0.895 | 0.741 | 0.811 | 0.722 | 0.139 | 0.950 | 0.187 |
+| 19 | rtdetrv2-r18-paper |  | 0.01 | 0.769 | 0.847 | 0.806 | 0.715 | 0.483 | 1.000 | 0.662 |
+| 20 | dfine-nano-paper |  | 0.12 | 0.887 | 0.738 | 0.806 | 0.718 | 0.148 | 0.950 | 0.206 |
+| 21 | yolo26s-smoke |  | 0.25 | 0.841 | 0.758 | 0.797 | 0.756 | 0.106 | 0.971 | 0.130 |
+| 22 | yolo26n-smoke |  | 0.22 | 0.802 | 0.771 | 0.786 | 0.742 | 0.161 | 0.963 | 0.196 |
+
+Reports: `data/08_reporting/test_v47/{leaderboard,sequence_leaderboard}.{txt,json}`. Regenerate with
+`scripts/leaderboard.py --results-dir data/07_model_output_test_v47 --output-dir data/08_reporting/test_v47`
+and `scripts/evaluate_sequences.py --split test_v47 --results-dir data/07_model_output_test_v47
+--report-dir data/08_reporting/test_v47`.
+
+## Results — v4.0.0 test (kept for continuity)
 
 Accuracy at per-model val-selected confidence, `iou_threshold=0.1`, on the 2640-frame test set.
 Detectors run at 1024px **except DEIMv2-S, whose sweet spot is its native 640px** (a 1024 retrain is
 included and is slightly *worse* — see note). Efficiency measured on an RTX 4090 (latency = batch-1
 forward only; GPU-clock sensitive, treat as indicative — params/GFLOPs are the reliable metrics).
 
-| Rank | Model | conf | Precision | Recall | F1 | Image FPR | Params(M) | GFLOPs | Latency(ms) | GPU(MB) | Input |
-|------|-------|------|-----------|--------|----|-----------|-----------|--------|-------------|---------|-------|
-| 1 | lwdetr-small-paper (paper recipe) — **top F1** | 0.38 | 0.906 | 0.863 | **0.884** | 0.087 | 14.2 | 110.2 | 13.7 | 160 | 1024 |
-| 2 | rfdetr-nano (finetuned) | 0.40 | 0.923 | 0.846 | **0.883** | **0.039** | 31.5 | 328.7 | 15.1 | 300 | 1024 |
-| 3 | lwdetr-tiny-paper-full (paper recipe, 132ep) | 0.46 | 0.931 | 0.833 | **0.880** | 0.091 | 11.7 | 78.0 | 11.9 | 138 | 1024 |
-| 4 | yolo11s-nimble-narwhal-v6.0.0 (prod baseline v6) | 0.21 | 0.853 | 0.891 | **0.872** | 0.125 | 9.4 | 55.3 | 3.0 | 219 | 1024 |
-| 5 | yolo11s-sensitive-detector-v1.1.0 (updated prod; high-recall) | 0.23 | 0.878 | 0.857 | **0.868** | 0.258 | 9.4 | 55.3 | 3.0 | 219 | 1024 |
-| 6 | deimv2-s (fair-param, native 640) | 0.40 | 0.863 | 0.864 | 0.864 | 0.065 | 9.7 | 49.3 | 8.4 | **100** | 640 |
-| 7 | yolo11s-rapid-raccoon-v8.1.0 (updated prod v8) | 0.24 | 0.881 | 0.841 | 0.861 | 0.108 | 9.4 | 55.3 | 3.0 | 219 | 1024 |
-| 8 | dfine-nano-paper (paper recipe) | 0.12 | 0.878 | 0.825 | 0.851 | 0.112 | **3.7** | 17.9 | 5.8 | 142 | 1024 |
-| 9 | dfine-small-paper (paper recipe) | 0.40 | 0.893 | 0.803 | 0.846 | 0.080 | 10.2 | 66.4 | 6.8 | 297 | 1024 |
-| 10 | rtdetrv2-r18-paper (paper recipe; ⚠ FPR 0.47) | 0.01 | 0.785 | 0.893 | 0.835 | 0.470 | 20.1 | 153.4 | 7.1 | 342 | 1024 |
-| 11 | yolo26s-smoke (fair-param) | 0.25 | 0.832 | 0.835 | 0.834 | 0.061 | 9.9 | 58.4 | 3.9 | 221 | 1024 |
-| 12 | yolo26n-smoke | 0.22 | 0.801 | 0.847 | 0.823 | 0.106 | 2.5 | 15.2 | 3.6 | 124 | 1024 |
+| Rank | Model | Baseline | conf | Precision | Recall | F1 | mIoU | Image FPR | Params(M) | GFLOPs | Latency(ms) | GPU(MB) | Input |
+|------|-------|----------|------|-----------|--------|----|------|-----------|-----------|--------|-------------|---------|-------|
+| 1 | yolo11s-mighty-mongoose-v5.1.0 (prod v5.1; ⚠ old train set — see note) | ✓ | 0.25 | 0.922 | 0.939 | 0.930 | 0.782 | 0.107 | 9.4 | 55.3 | 3.1 | 219 | 1024 |
+| 2 | yolo11s-colorful-chameleon-v3.0.0 (prod v3; ⚠ old train set) | ✓ | 0.23 | 0.892 | 0.926 | 0.909 | 0.771 | 0.176 | 9.4 | 55.3 | 3.1 | 219 | 1024 |
+| 3 | yolo11s-legacy (prod legacy; ⚠ old train set) | ✓ | 0.22 | 0.888 | 0.928 | 0.907 | 0.781 | 0.145 | 9.4 | 55.3 | 3.1 | 219 | 1024 |
+| 4 | lwdetr-small-paper (paper recipe) — **top F1 among detectors trained here** |  | 0.38 | 0.906 | 0.863 | 0.884 | 0.719 | 0.087 | 14.2 | 110.2 | 13.7 | 160 | 1024 |
+| 5 | rfdetr-nano (finetuned) |  | 0.40 | 0.923 | 0.846 | 0.883 | 0.739 | 0.039 | 31.5 | 328.7 | 15.1 | 300 | 1024 |
+| 6 | lwdetr-tiny-paper-full (paper recipe, 132ep) |  | 0.46 | 0.931 | 0.833 | 0.880 | 0.714 | 0.091 | 11.7 | 78.0 | 11.9 | 138 | 1024 |
+| 7 | yolo11s-orbital-owl-v7.0.0 (prod v7.0) | ✓ | 0.24 | 0.866 | 0.879 | 0.873 | 0.723 | 0.134 | 9.4 | 55.3 | 3.0 | 219 | 1024 |
+| 8 | yolo11s-nimble-narwhal-v6.0.0 (prod v6 — **reference baseline**) | ✓ | 0.21 | 0.853 | 0.891 | 0.872 | 0.717 | 0.125 | 9.4 | 55.3 | 3.0 | 219 | 1024 |
+| 9 | yolo11s-sensitive-detector-v1.1.0 (prod; high-recall) | ✓ | 0.23 | 0.878 | 0.857 | 0.868 | 0.706 | 0.258 | 9.4 | 55.3 | 3.0 | 219 | 1024 |
+| 10 | yolo11s-tenacious-tiger-v8.3.0 (prod v8.3 — **latest**) | ✓ | 0.26 | 0.889 | 0.844 | 0.866 | 0.711 | 0.092 | 9.4 | 55.3 | 3.1 | 219 | 1024 |
+| 11 | deimv2-s (fair-param, native 640) |  | 0.40 | 0.863 | 0.864 | 0.864 | 0.740 | 0.065 | 9.7 | 49.3 | 8.4 | 100 | 640 |
+| 12 | yolo11s-rapid-raccoon-v8.1.0 (prod v8.1) | ✓ | 0.24 | 0.881 | 0.841 | 0.861 | 0.728 | 0.108 | 9.4 | 55.3 | 3.0 | 219 | 1024 |
+| 13 | yolo11s-plucky-pelican-v7.1.0 (prod v7.1) | ✓ | 0.24 | 0.884 | 0.829 | 0.856 | 0.726 | 0.101 | 9.4 | 55.3 | 3.0 | 219 | 1024 |
+| 14 | yolo11s-quick-quokka-v8.0.0 (prod v8.0) | ✓ | 0.19 | 0.848 | 0.860 | 0.854 | 0.729 | 0.142 | 9.4 | 55.3 | 3.1 | 219 | 1024 |
+| 15 | yolo11s-swift-swallow-v8.2.0 (prod v8.2) | ✓ | 0.23 | 0.889 | 0.820 | 0.853 | 0.713 | 0.087 | 9.4 | 55.3 | 3.1 | 219 | 1024 |
+| 16 | dfine-nano-paper (paper recipe) |  | 0.12 | 0.878 | 0.825 | 0.851 | 0.731 | 0.112 | 3.7 | 17.9 | 5.8 | 142 | 1024 |
+| 17 | dfine-small-paper (paper recipe) |  | 0.40 | 0.893 | 0.803 | 0.846 | 0.746 | 0.080 | 10.2 | 66.4 | 6.8 | 297 | 1024 |
+| 18 | rtdetrv2-r18-paper (paper recipe; ⚠ FPR 0.47) |  | 0.01 | 0.785 | 0.893 | 0.835 | 0.731 | 0.470 | 20.1 | 153.4 | 7.1 | 342 | 1024 |
+| 19 | yolo26s-smoke (fair-param) |  | 0.25 | 0.832 | 0.835 | 0.834 | 0.761 | 0.061 | 9.9 | 58.4 | 3.9 | 221 | 1024 |
+| 20 | yolo26n-smoke  |  | 0.22 | 0.801 | 0.847 | 0.823 | 0.750 | 0.106 | 2.5 | 15.2 | 3.6 | 124 | 1024 |
 
-**One row per detector — each is the best-performing version of that architecture** (FPR-aware: the
-single best trained variant, SAHI/tiled-inference and superseded flat-recipe runs removed). Rows 1,
-3, 8, 9, 10 are the DETRs finetuned with their paper optimizer recipe (discriminative backbone LR +
+**One row per trained detector — each is the best-performing version of that architecture**
+(FPR-aware: the single best trained variant, SAHI/tiled-inference and superseded flat-recipe runs
+removed); the production baselines are listed one row per release. The `*-paper` rows are the DETRs finetuned with their paper optimizer recipe (discriminative backbone LR +
 EMA + no-WD-on-norm/bias + grad-clip 0.1 — see the paper-recipe Finding); their earlier flat-recipe
-runs have been cleaned up. **Rows 4, 5, 7 are the Pyronear production YOLO11s baselines** — v6
-`nimble-narwhal` (the reference baseline all deltas are measured against), plus the two *updated*
-releases: `rapid-raccoon-v8.1.0` and the `sensitive-detector-v1.1.0`. Notably **both updated
-production models score slightly *below* the v6 baseline on F1** (0.861 and 0.868 vs 0.872), and the
-"sensitive" detector — tuned for recall — carries a much higher **FPR 0.258** (2× the baseline).
-**LW-DETR-small (row 1) is the top F1 on the board — at less than half rfdetr-nano's params.** ⚠
-**`rtdetrv2-r18-paper` (row 10) is a trap:** the paper recipe lifted its F1 to 0.835 (best recall on
+runs have been cleaned up. **Rows marked ✓ Baseline are the Pyronear production YOLO11s releases**
+(identical arch: 9.4M params, 1024px) — every tagged release of
+[`pyronear/yolov11s`](https://huggingface.co/pyronear/yolov11s) (v3.0.0 → v8.3.0 plus `legacy`), plus
+the `sensitive-detector-v1.1.0`. `nimble-narwhal-v6.0.0` stays the reference all deltas are measured
+against. Among releases trained on the current pyro-dataset split (v6 onwards), **none of the newer
+ones beats v6 on F1**: the latest, **`tenacious-tiger-v8.3.0`, scores 0.866 vs 0.872** but with
+markedly fewer false alarms (FPR 0.092 vs 0.125), and v7.0.0 `orbital-owl` is the best of them
+(0.873). ⚠ **The three oldest releases (`legacy`, v3.0.0, v5.1.0) top the board (F1 0.91–0.93) but
+are not comparable** — see *Older YOLO11s releases* in Findings. `pyronear/yolov11n` was also checked
+and **excluded**: it is the stock 80-class COCO yolo11n, not a smoke detector (F1 0.004).
+**LW-DETR-small is the top F1 among the detectors trained here — at less than half rfdetr-nano's params.** ⚠
+**`rtdetrv2-r18-paper` is a trap:** the paper recipe lifted its F1 to 0.835 (best recall on
 the board, 0.893) but its FPR is **0.47** — it fires on ~half of all background frames, operationally
-the worst row here, so read it by FPR, not F1. **`deimv2-s` (row 6) is the canonical fair-param
+the worst row here, so read it by FPR, not F1. **`deimv2-s` is the canonical fair-param
 model** — 9.7M params, native 640px, lowest compute/GPU on the board.
 
 The full R&D journey behind these numbers — the DETR checkpoint-selection fix, the flat-vs-paper
@@ -157,10 +260,18 @@ column; background false alarms are the separate Image-FPR metric. Sorted by pre
 
 | Model | P @ R≥0.95 | P @ R≥0.98 | P @ R≥0.99 | max recall |
 | :--- | ---: | ---: | ---: | ---: |
+| yolo11s-mighty-mongoose-v5.1.0 ⚠ | 0.879 | 0.656 | — | 0.983 |
+| yolo11s-colorful-chameleon-v3.0.0 ⚠ | 0.839 | 0.558 | — | 0.987 |
+| yolo11s-legacy ⚠ | 0.825 | 0.508 | — | 0.980 |
+| yolo11s-orbital-owl-v7.0.0 | 0.607 | — | — | 0.972 |
 | rfdetr-nano | **0.570** | **0.353** | **0.210** | 1.000 |
 | yolo11s-sensitive-detector-v1.1.0 | 0.565 | — | — | 0.966 |
+| yolo11s-tenacious-tiger-v8.3.0 | 0.563 | — | — | 0.967 |
+| yolo11s-swift-swallow-v8.2.0 | 0.546 | — | — | 0.963 |
+| yolo11s-plucky-pelican-v7.1.0 | 0.545 | — | — | 0.963 |
 | yolo11s-nimble-narwhal-v6.0.0 (baseline) | 0.539 | — | — | 0.956 |
 | yolo11s-rapid-raccoon-v8.1.0 | 0.508 | — | — | 0.960 |
+| yolo11s-quick-quokka-v8.0.0 | 0.508 | — | — | 0.967 |
 | lwdetr-small-paper | 0.484 | 0.152 | 0.080 | 0.990 |
 | deimv2-s | 0.468 | 0.147 | 0.053 | 0.993 |
 | lwdetr-tiny-paper-full | 0.339 | 0.143 | 0.074 | 0.994 |
@@ -170,16 +281,31 @@ column; background false alarms are the separate Image-FPR metric. Sorted by pre
 | rtdetrv2-r18-paper | — | — | — | 0.893 |
 | dfine-small-paper | — | — | — | 0.855 |
 
-**Takeaways:** **`rfdetr-nano` is the clear high-recall winner** — it's the only model that stays
+**Takeaways:** (⚠ rows are the old-train-set releases, not comparable — see Findings.) Among
+comparable models, **`rfdetr-nano` is the clear high-recall winner** — it's the only model that stays
 usable at extreme recall (0.35 precision at 0.98, 0.21 at 0.99), roughly 2× every other model in that
 regime. At the 0.95 floor the field is closer, with rfdetr-nano and the two production YOLO11s models
-(sensitive-detector, nimble-narwhal) leading at ~0.54–0.57. **Five of the twelve — dfine-nano/small,
+(sensitive-detector, tenacious-tiger, nimble-narwhal) leading at ~0.54–0.57; orbital-owl v7.0.0
+reaches 0.61. No current-split YOLO11s release reaches 0.98 recall. **Five models — dfine-nano/small,
 rtdetrv2-r18, yolo26 s/n — never reach 0.95 recall at all** (their PR curve tops out below it), so
 they're unsuitable when a high recall floor is required regardless of their headline F1. Note this
 is the opposite ranking from F1: lwdetr-small tops F1 but rfdetr-nano is far better where recall is
 pinned high.
 
 ### Findings
+
+- **Older YOLO11s releases (`legacy`, v3.0.0, v5.1.0) — high scores, not comparable.** They top
+  the board (test F1 0.907 / 0.909 / 0.930, mIoU ~0.78, P@R.95 up to 0.88) — far above every
+  later release (v6–v8.3: F1 0.853–0.873) and every detector trained here. Their checkpoints record
+  training on an older `pyronear-mlops` `wildfire/full` dataset, while v6+ train on pyro-dataset's
+  `yolo_train_val` (which excludes our test split). They are also ~0.05 F1 higher on **val**
+  (0.88–0.90 vs 0.83 for v6/v8.3), so the likeliest explanation is that their training set
+  overlaps our val/test frames. This is **unverified** (the old dataset isn't available here to
+  check frame overlap). Don't read them as evidence the model regressed until overlap is
+  ruled out.
+- **Latest production releases do not beat v6.** v7.0 → v8.3 land at F1 0.853–0.873 vs v6's 0.872;
+  the trend from v7.1 onward is **higher precision / lower FPR, lower recall** (v8.3: P 0.889,
+  R 0.844, FPR 0.092 vs v6 P 0.853, R 0.891, FPR 0.125). mIoU is flat across releases (0.71–0.73).
 
 - **Data + pipeline are sound (no bug).** Our from-scratch YOLO11s control (`yolo11s-smoke-repro`,
   trained on our train split) reproduces the production model almost exactly (F1 0.870 vs 0.872).

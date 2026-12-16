@@ -1,0 +1,10 @@
+{
+  "model_name": "yolo26n-smoke",
+  "backend": "ultralytics",
+  "image_size": 1024,
+  "num_params_m": 2.50419,
+  "gflops": 15.185739776,
+  "latency_ms": 3.6267047119140625,
+  "peak_gpu_mem_mb": 123.777536,
+  "device": "cuda"
+}

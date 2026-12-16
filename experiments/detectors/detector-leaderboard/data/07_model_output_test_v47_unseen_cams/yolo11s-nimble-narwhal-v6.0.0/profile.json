@@ -1,0 +1,10 @@
+{
+  "model_name": "yolo11s-nimble-narwhal-v6.0.0",
+  "backend": "ultralytics",
+  "image_size": 1024,
+  "num_params_m": 9.428179,
+  "gflops": 55.325622272,
+  "latency_ms": 3.040691223144531,
+  "peak_gpu_mem_mb": 218.516992,
+  "device": "cuda"
+}

@@ -1,0 +1,23 @@
+{
+  "model_name": "dfine-nano-paper",
+  "conf_threshold": 0.12,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1262,
+  "num_background_frames": 657,
+  "box_tp": 974,
+  "box_fp": 122,
+  "box_fn": 447,
+  "precision": 0.8886861313868614,
+  "recall": 0.685432793807178,
+  "f1": 0.7739372268573699,
+  "background_frames_fired": 153,
+  "image_fpr": 0.2328767123287671,
+  "mean_fp_per_background_frame": 0.2480974124809741,
+  "precision_at_recall": {
+    "0.95": null,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7103442522164131,
+  "baseline": false
+}

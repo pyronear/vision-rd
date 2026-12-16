@@ -1,0 +1,62 @@
+{
+  "model_name": "dfine-nano-paper",
+  "baseline": false,
+  "max_gap_min": 30.0,
+  "frame_recall": 0.7383720930232558,
+  "op": {
+    "conf": 0.12,
+    "n_smoke_seqs": 240,
+    "n_background_seqs": 825,
+    "seq_recall": 0.95,
+    "seq_fpr": 0.20606060606060606,
+    "alarm_precision": 0.5728643216080402,
+    "median_frames_to_detection": 0.0,
+    "median_seconds_to_detection": 0.0
+  },
+  "precision_at_seq_recall": {
+    "0.95": {
+      "conf": 0.37,
+      "seq_recall": 0.95,
+      "box_precision_all": 0.8183279742765274,
+      "fp_per_bg_frame": 0.11213047910295616,
+      "image_fpr": 0.10856269113149847,
+      "seq_fpr": 0.16,
+      "box_recall": 0.6829159212880143,
+      "median_tp_frames": 7.0
+    },
+    "0.98": {
+      "conf": 0.01,
+      "seq_recall": 0.9833333333333333,
+      "box_precision_all": 0.34181555675870784,
+      "fp_per_bg_frame": 0.6901121304791029,
+      "image_fpr": 0.3613659531090724,
+      "seq_fpr": 0.49454545454545457,
+      "box_recall": 0.8470483005366727,
+      "median_tp_frames": 8.0
+    },
+    "0.99": null
+  },
+  "precision_at_seq_recall_val_calibrated": {
+    "0.95": {
+      "conf": 0.21,
+      "seq_recall": 0.95,
+      "box_precision_all": 0.7909270216962525,
+      "fp_per_bg_frame": 0.13404689092762487,
+      "image_fpr": 0.127420998980632,
+      "seq_fpr": 0.1806060606060606,
+      "box_recall": 0.7173524150268337,
+      "median_tp_frames": 7.0
+    },
+    "0.98": {
+      "conf": 0.01,
+      "seq_recall": 0.9833333333333333,
+      "box_precision_all": 0.34181555675870784,
+      "fp_per_bg_frame": 0.6901121304791029,
+      "image_fpr": 0.3613659531090724,
+      "seq_fpr": 0.49454545454545457,
+      "box_recall": 0.8470483005366727,
+      "median_tp_frames": 8.0
+    },
+    "0.99": null
+  }
+}

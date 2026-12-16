@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-mighty-mongoose-v5.1.0",
+  "conf_threshold": 0.25,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1741,
+  "box_fp": 144,
+  "box_fn": 495,
+  "precision": 0.9236074270557029,
+  "recall": 0.7786225402504472,
+  "f1": 0.8449405484105799,
+  "background_frames_fired": 216,
+  "image_fpr": 0.11009174311926606,
+  "mean_fp_per_background_frame": 0.11314984709480122,
+  "precision_at_recall": {
+    "0.95": null,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7841908167286046,
+  "baseline": true
+}

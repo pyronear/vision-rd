@@ -1,0 +1,21 @@
+Sequence-level test_v47_unseen_cams metrics (max gap 30 min): 40 smoke sequences, 44 background sequences.
+P_all = TP boxes / all boxes sent (smoke AND background frames); FP/bg = boxes per background frame; sFPR = background sequences with a box.
+[threshold read off this split (optimistic)]
+Model                                Base | op:  seqR missed |      seqR>=0.95       |      seqR>=0.98       |      seqR>=0.99      
+                                          |                  | P_all FP/bg sFPR conf | P_all FP/bg sFPR conf | P_all FP/bg sFPR conf
+------------------------------------------------------------------------------------------------------------------------------------
+rfdetr-nano-r640                          | op: 0.950      2 | 0.919  0.15 0.23 0.47 | 0.534  0.86 0.70 0.15 | 0.534  0.86 0.70 0.15
+rfdetr-nano-r512                          | op: 0.950      2 | 0.903  0.10 0.18 0.39 | 0.228  2.63 0.86 0.06 | 0.228  2.63 0.86 0.06
+rfdetr-nano                               | op: 0.950      2 | 0.889  0.17 0.23 0.41 | 0.604  0.51 0.52 0.17 | 0.604  0.51 0.52 0.17
+yolo11s-tenacious-tiger-v8.3.0       yes  | op: 0.975      1 | 0.842  0.26 0.34 0.34 | 0.759  0.46 0.50 0.22 | 0.759  0.46 0.50 0.22
+rfdetr-nano-r768                          | op: 0.900      4 | 0.753  0.28 0.39 0.28 | 0.329  1.84 0.80 0.08 | 0.329  1.84 0.80 0.08
+
+[threshold calibrated on val, applied here (deployment-like); testR = sequence recall actually reached on this split]
+Model                                Base | op:  seqR missed |         seqR>=0.95          |         seqR>=0.98          |         seqR>=0.99         
+                                          |                  | P_all FP/bg sFPR conf testR | P_all FP/bg sFPR conf testR | P_all FP/bg sFPR conf testR
+------------------------------------------------------------------------------------------------------------------------------------------------------
+rfdetr-nano-r640                          | op: 0.950      2 | 0.867  0.21 0.32 0.38 0.950 | 0.740  0.33 0.36 0.26 0.950 | 0.601  0.65 0.55 0.18 0.975
+rfdetr-nano-r512                          | op: 0.950      2 | 0.595  0.44 0.39 0.19 0.975 | 0.451  0.80 0.66 0.13 0.975 | 0.087  8.98 0.95 0.03 1.000
+rfdetr-nano                               | op: 0.950      2 | 0.939  0.10 0.11 0.50 0.875 | 0.864  0.21 0.27 0.37 0.950 | 0.780  0.25 0.30 0.29 0.975
+yolo11s-tenacious-tiger-v8.3.0       yes  | op: 0.975      1 | 0.853  0.24 0.34 0.35 0.925 | 0.685  0.59 0.57 0.15 1.000 | 0.396  1.53 0.93 0.02 1.000
+rfdetr-nano-r768                          | op: 0.900      4 | 0.909  0.12 0.18 0.44 0.900 | 0.766  0.28 0.39 0.29 0.925 | 0.508  0.86 0.61 0.14 0.975

@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-rapid-raccoon-v8.1.0",
+  "conf_threshold": 0.24,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1798,
+  "box_fp": 231,
+  "box_fn": 438,
+  "precision": 0.8861508132084771,
+  "recall": 0.8041144901610018,
+  "f1": 0.8431418522860491,
+  "background_frames_fired": 393,
+  "image_fpr": 0.20030581039755352,
+  "mean_fp_per_background_frame": 0.22426095820591233,
+  "precision_at_recall": {
+    "0.95": 0.46035528596187175,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7439790029598855,
+  "baseline": true
+}

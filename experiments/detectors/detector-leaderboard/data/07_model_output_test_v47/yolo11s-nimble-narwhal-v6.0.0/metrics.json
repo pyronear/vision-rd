@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-nimble-narwhal-v6.0.0",
+  "conf_threshold": 0.21,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1859,
+  "box_fp": 289,
+  "box_fn": 377,
+  "precision": 0.8654562383612663,
+  "recall": 0.8313953488372093,
+  "f1": 0.8480839416058393,
+  "background_frames_fired": 412,
+  "image_fpr": 0.20998980632008155,
+  "mean_fp_per_background_frame": 0.24617737003058104,
+  "precision_at_recall": {
+    "0.95": null,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.711039355991806,
+  "baseline": true
+}

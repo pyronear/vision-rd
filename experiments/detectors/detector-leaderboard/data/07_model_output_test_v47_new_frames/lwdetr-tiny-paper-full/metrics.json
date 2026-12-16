@@ -1,0 +1,23 @@
+{
+  "model_name": "lwdetr-tiny-paper-full",
+  "conf_threshold": 0.46,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1262,
+  "num_background_frames": 657,
+  "box_tp": 1034,
+  "box_fp": 98,
+  "box_fn": 387,
+  "precision": 0.9134275618374559,
+  "recall": 0.7276565798733287,
+  "f1": 0.8100274187230708,
+  "background_frames_fired": 149,
+  "image_fpr": 0.2267884322678843,
+  "mean_fp_per_background_frame": 0.2313546423135464,
+  "precision_at_recall": {
+    "0.95": 0.16751457997270133,
+    "0.98": 0.047808628204688196,
+    "0.99": null
+  },
+  "mean_iou": 0.6984038453614193,
+  "baseline": false
+}

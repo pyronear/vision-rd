@@ -1,0 +1,23 @@
+{
+  "model_name": "rfdetr-nano-r640",
+  "conf_threshold": 0.36,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1744,
+  "box_fp": 129,
+  "box_fn": 492,
+  "precision": 0.9311265349706354,
+  "recall": 0.7799642218246869,
+  "f1": 0.8488683377950839,
+  "background_frames_fired": 169,
+  "image_fpr": 0.08613659531090724,
+  "mean_fp_per_background_frame": 0.09174311926605505,
+  "precision_at_recall": {
+    "0.95": 0.3636830395344857,
+    "0.98": 0.15551614047534587,
+    "0.99": 0.09001097694840834
+  },
+  "mean_iou": 0.7061809583972191,
+  "baseline": false
+}

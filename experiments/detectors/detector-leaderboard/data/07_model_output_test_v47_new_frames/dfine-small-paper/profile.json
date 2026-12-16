@@ -1,0 +1,10 @@
+{
+  "model_name": "dfine-small-paper",
+  "backend": "dfine",
+  "image_size": 1024,
+  "num_params_m": 10.208169,
+  "gflops": 66.379064832,
+  "latency_ms": 6.777692260742188,
+  "peak_gpu_mem_mb": 296.727552,
+  "device": "cuda"
+}

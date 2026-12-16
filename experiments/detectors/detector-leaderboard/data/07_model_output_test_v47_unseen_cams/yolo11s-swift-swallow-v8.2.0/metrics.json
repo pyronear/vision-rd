@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-swift-swallow-v8.2.0",
+  "conf_threshold": 0.23,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 373,
+  "num_background_frames": 101,
+  "box_tp": 301,
+  "box_fp": 41,
+  "box_fn": 102,
+  "precision": 0.8801169590643275,
+  "recall": 0.7468982630272953,
+  "f1": 0.8080536912751677,
+  "background_frames_fired": 46,
+  "image_fpr": 0.45544554455445546,
+  "mean_fp_per_background_frame": 0.5148514851485149,
+  "precision_at_recall": {
+    "0.95": null,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7685065197108449,
+  "baseline": true
+}

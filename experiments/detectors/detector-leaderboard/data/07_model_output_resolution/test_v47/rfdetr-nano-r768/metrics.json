@@ -1,0 +1,23 @@
+{
+  "model_name": "rfdetr-nano-r768",
+  "conf_threshold": 0.38,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 1962,
+  "num_background_frames": 1962,
+  "box_tp": 1781,
+  "box_fp": 113,
+  "box_fn": 455,
+  "precision": 0.9403379091869061,
+  "recall": 0.7965116279069767,
+  "f1": 0.8624697336561743,
+  "background_frames_fired": 180,
+  "image_fpr": 0.09174311926605505,
+  "mean_fp_per_background_frame": 0.09582059123343527,
+  "precision_at_recall": {
+    "0.95": 0.421376164981162,
+    "0.98": 0.20300055565845526,
+    "0.99": 0.11724831859344384
+  },
+  "mean_iou": 0.7269186238649217,
+  "baseline": false
+}

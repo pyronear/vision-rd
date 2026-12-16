@@ -1,0 +1,10 @@
+{
+  "model_name": "rfdetr-nano-r1024x576",
+  "backend": "rfdetr",
+  "image_size": "1024x576",
+  "num_params_m": 30.423556,
+  "gflops": 152.63290368,
+  "latency_ms": 7.426948852539063,
+  "peak_gpu_mem_mb": 226.201088,
+  "device": "cuda"
+}

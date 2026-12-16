@@ -1,0 +1,23 @@
+{
+  "model_name": "yolo11s-legacy",
+  "conf_threshold": 0.22,
+  "iou_threshold": 0.1,
+  "num_frames_with_gt": 373,
+  "num_background_frames": 101,
+  "box_tp": 213,
+  "box_fp": 33,
+  "box_fn": 190,
+  "precision": 0.8658536585365854,
+  "recall": 0.5285359801488834,
+  "f1": 0.6563944530046225,
+  "background_frames_fired": 23,
+  "image_fpr": 0.22772277227722773,
+  "mean_fp_per_background_frame": 0.24752475247524752,
+  "precision_at_recall": {
+    "0.95": null,
+    "0.98": null,
+    "0.99": null
+  },
+  "mean_iou": 0.7550570643145288,
+  "baseline": true
+}
